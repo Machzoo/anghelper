@@ -699,4 +699,16 @@
       actionCells[item.code] = tr.querySelector(".action-cell");
       renderActionCell(item);
 
-      tbody.appendChild
+      tbody.appendChild(tr);
+      tbody.appendChild(subTr);
+    });
+
+    async function pollAllStatuses() {
+      await Promise.all(WATCHLIST.map((item) => refreshSingleFlightStatus(item, false)));
+    }
+
+    pollAllStatuses();
+    setInterval(pollAllStatuses, STATE_POLL_MS);
+  </script>
+</body>
+</html>
