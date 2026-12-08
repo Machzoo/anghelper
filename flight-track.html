@@ -382,4 +382,29 @@
 
         flightStore[item.code] = prev;
         renderResult(item, prev, "비행 중 항적을 표시하고 있습니다.");
-      } catch (
+      } catch (err) {
+        setInfo(
+          `조회 중 오류가 발생했습니다: ${err.message}<br>` +
+          `<span style="color:#6b7280;">네트워크, CORS 또는 API 요청 한도(429) 여부를 확인해 주세요.</span>`
+        );
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+
+    WATCHLIST.forEach((item, idx) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${idx + 1}</td>
+        <td><strong>${item.code}</strong></td>
+        <td>${item.aliases.join(", ")}</td>
+        <td><button type="button" class="show-map-btn">Show Map</button></td>
+      `;
+      const btn = tr.querySelector(".show-map-btn");
+      btn.addEventListener("click", () => handleShowMap(item, btn));
+      tbody.appendChild(tr);
+    });
+  </script>
+</body>
+</html>
