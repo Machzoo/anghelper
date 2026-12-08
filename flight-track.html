@@ -155,15 +155,57 @@
       padding: 22px;
       box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
     }
+    .panel-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .panel-heading {
+      flex: 1 1 360px;
+    }
     h1 {
       margin: 0 0 6px;
       font-size: 1.2rem;
       font-weight: 800;
     }
     .desc {
-      margin: 0 0 16px;
+      margin: 0;
       color: var(--muted);
       font-size: 0.88rem;
+    }
+    .refresh-controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .refresh-btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      padding: 8px 13px;
+      border-radius: 9px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .refresh-btn:hover:not(:disabled) {
+      background: #f8fafc;
+      border-color: #94a3b8;
+    }
+    .refresh-btn:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+    .refresh-status {
+      font-size: 0.8rem;
+      color: var(--muted);
+      white-space: nowrap;
     }
     .table-wrap {
       border: 1.5px solid var(--border);
@@ -325,7 +367,13 @@
       }
       .desc {
         font-size: 0.8rem;
-        margin-bottom: 12px;
+      }
+      .refresh-btn {
+        padding: 7px 11px;
+        font-size: 0.78rem;
+      }
+      .refresh-status {
+        font-size: 0.74rem;
       }
       table.flight-table {
         font-size: 0.78rem;
@@ -422,10 +470,18 @@
 
   <main>
     <section class="panel">
-      <h1>관심 편명 비행 상태 및 항적 조회</h1>
-      <p class="desc">
-        ADS-B API 응답의 이륙 시각 및 실시간 좌표 정보를 바탕으로 비행 상태와 항적을 표시합니다.
-      </p>
+      <div class="panel-top">
+        <div class="panel-heading">
+          <h1>관심 편명 비행 상태 및 항적 조회</h1>
+          <p class="desc">
+            ADS-B API 응답의 이륙 시각 및 실시간 좌표 정보를 바탕으로 비행 상태와 항적을 표시합니다.
+          </p>
+        </div>
+        <div class="refresh-controls">
+          <span class="refresh-status" id="refreshStatusText">대기 중</span>
+          <button type="button" class="refresh-btn" id="refreshFlightsBtn">편명조회 새로고침</button>
+        </div>
+      </div>
 
       <div class="table-wrap">
         <table class="flight-table">
@@ -518,9 +574,12 @@
     const STATE_POLL_MS = 45 * 1000;
     const flightStore = {};
     const actionCells = {};
+    let isRefreshingAll = false;
 
     const tbody = document.getElementById("watchlistBody");
     const infoBox = document.getElementById("flightInfoBox");
+    const refreshFlightsBtn = document.getElementById("refreshFlightsBtn");
+    const refreshStatusText = document.getElementById("refreshStatusText");
 
     const map = L.map("map", { preferCanvas: true }).setView([17.5, 129.0], 4);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -624,6 +683,15 @@
       return new Date(ms).toLocaleTimeString("ko-KR", {
         hour: "2-digit",
         minute: "2-digit"
+      });
+    }
+
+    function formatClockWithSeconds(ms) {
+      if (!ms) return "-";
+      return new Date(ms).toLocaleTimeString("ko-KR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
       });
     }
 
@@ -953,17 +1021,39 @@
       tbody.appendChild(fragment);
     }
 
-    async function pollAllStatusesSequentially() {
-      for (const item of WATCHLIST) {
-        await refreshSingleFlightStatus(item, false);
+    async function pollAllStatusesSequentially(force = false) {
+      if (isRefreshingAll) return;
+      isRefreshingAll = true;
+      refreshFlightsBtn.disabled = true;
+      refreshFlightsBtn.textContent = "조회 중...";
+      refreshStatusText.textContent = "편명 상태 갱신 중...";
+
+      try {
+        for (const item of WATCHLIST) {
+          await refreshSingleFlightStatus(item, force);
+        }
+        refreshStatusText.textContent = `갱신: ${formatClockWithSeconds(Date.now())}`;
+      } catch (err) {
+        console.error("전체 편명 조회 오류:", err);
+        refreshStatusText.textContent = "일부 조회 오류";
+      } finally {
+        isRefreshingAll = false;
+        refreshFlightsBtn.disabled = false;
+        refreshFlightsBtn.textContent = "편명조회 새로고침";
       }
     }
 
+    refreshFlightsBtn.addEventListener("click", () => {
+      pollAllStatusesSequentially(true);
+    });
+
     renderWatchlistTable();
     setTimeout(() => {
-      pollAllStatusesSequentially();
+      pollAllStatusesSequentially(false);
     }, 150);
-    setInterval(pollAllStatusesSequentially, STATE_POLL_MS);
+    setInterval(() => {
+      pollAllStatusesSequentially(false);
+    }, STATE_POLL_MS);
   </script>
 </body>
 </html>
