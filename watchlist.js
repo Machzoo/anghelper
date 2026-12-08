@@ -1,0 +1,93 @@
+window.FLIGHT_WATCHLIST = [
+  {
+    code: "7C2187",
+    aliases: ["7C2187", "JJA2187"],
+    airline: "제주항공",
+    logoKey: "jejuair",
+    takeoffTime: "이륙 08:45",
+    origin: "서울 / 인천 (ICN)",
+    originCode: "ICN",
+    destCode: "CRK",
+    durationMinutes: 230,
+    regionGroup: "seoul",
+    destination: "클라크 (CRK)"
+  },
+  {
+    code: "7C2107",
+    aliases: ["7C2107", "JJA2107"],
+    airline: "제주항공",
+    logoKey: "jejuair",
+    takeoffTime: "이륙 09:40",
+    origin: "서울 / 인천 (ICN)",
+    originCode: "ICN",
+    destCode: "CRK",
+    durationMinutes: 230,
+    regionGroup: "seoul",
+    destination: "클라크 (CRK)"
+  },
+  {
+    code: "LJ45",
+    aliases: ["LJ45", "JNA45"],
+    airline: "진에어",
+    logoKey: "jinair",
+    takeoffTime: "이륙 21:35",
+    origin: "서울 / 인천 (ICN)",
+    originCode: "ICN",
+    destCode: "CRK",
+    durationMinutes: 225,
+    regionGroup: "seoul",
+    destination: "클라크 (CRK)"
+  },
+  {
+    code: "KE5655",
+    aliases: ["KE5655", "KAL5655"],
+    airline: "대한항공",
+    logoKey: "koreanair",
+    takeoffTime: "이륙 시간 확인",
+    origin: "서울 / 인천 (ICN)",
+    originCode: "ICN",
+    destCode: "CRK",
+    durationMinutes: 230,
+    regionGroup: "seoul",
+    destination: "클라크 (CRK)"
+  },
+  {
+    code: "OZ707",
+    aliases: ["OZ707", "AAR707"],
+    airline: "아시아나항공",
+    logoKey: "asiana",
+    takeoffTime: "이륙 22:05",
+    origin: "서울 / 인천 (ICN)",
+    originCode: "ICN",
+    destCode: "CRK",
+    durationMinutes: 230,
+    regionGroup: "seoul",
+    destination: "클라크 (CRK)"
+  },
+  {
+    code: "RF521",
+    aliases: ["RF521"],
+    airline: "에어로케이",
+    logoKey: "aerok",
+    takeoffTime: "이륙 22:00",
+    origin: "청주 (CJJ)",
+    originCode: "CJJ",
+    destCode: "CRK",
+    durationMinutes: 220,
+    regionGroup: "cheongju",
+    destination: "클라크 (CRK)"
+  },
+  {
+    code: "LJ641",
+    aliases: ["LJ641", "JNA641"],
+    airline: "진에어",
+    logoKey: "jinair",
+    takeoffTime: "이륙 22:05",
+    origin: "부산 (PUS)",
+    originCode: "PUS",
+    destCode: "CRK",
+    durationMinutes: 215,
+    regionGroup: "busan",
+    destination: "클라크 (CRK)"
+  }
+];
