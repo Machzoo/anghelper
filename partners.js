@@ -14,7 +14,7 @@ const partnerPlaces = [
     category: "투어",
     name: "🏆MK 렌트카",
     lat: 15.198617,
-    lng: 120.55763,
+    lng: 120.55755,
     desc: "*필리핀 전지역\n\n회원 혜택\n편도당 할인혜택\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=4&sca=%ED%88%AC%EC%96%B4"
   },
   {
@@ -27,6 +27,13 @@ const partnerPlaces = [
 
   // 숙소 (호텔 / 풀빌라 / 기타)
   {
+    category: "숙소 (호텔 / 풀빌라 / 기타)",
+    name: "🏆HD(해운대) 풀빌라",
+    lat: 15.140685,
+    lng: 120.554926,
+    desc: "회원 혜택\n앙필 회원 특가\n\n상세 정보\nhttps://angphil-ph.com/bbs/board.php?bo_table=ta_partners&wr_id=681"
+  },
+   {
     category: "숙소 (호텔 / 풀빌라 / 기타)",
     name: "🏆쏠스테이 풀빌라",
     lat: 15.1406004,
@@ -51,7 +58,7 @@ const partnerPlaces = [
     category: "숙소 (호텔 / 풀빌라 / 기타)",
     name: "🏆한국 호텔",
     lat: 15.1624095,
-    lng: 120.5834588,
+    lng: 120.58338,
     desc: "회원 혜택\n앙필 회원 특가\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=218&sca=%EC%88%99%EC%86%8C"
   },
   {
@@ -151,7 +158,7 @@ const partnerPlaces = [
     category: "마사지 / 미용",
     name: "달 마사지",
     lat: 15.1624095,
-    lng: 120.5834588,
+    lng: 120.58353,
     desc: "회원 혜택\n100페소 할인\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=79&sca=%EB%A7%88%EC%82%AC%EC%A7%80"
   },
 
@@ -271,21 +278,21 @@ const partnerPlaces = [
     category: "기타",
     name: "🏆브라더금융",
     lat: 15.1975926,
-    lng: 120.5572101,
+    lng: 120.55713,
     desc: "*필리핀 전지역\n\n회원 혜택\n우대 환율 적용\n배달 서비스\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=12&sca=%EA%B8%B0%ED%83%80"
   },
   {
     category: "기타",
     name: "🏆퍼스트환전",
     lat: 15.198617,
-    lng: 120.55763,
+    lng: 120.55771,
     desc: "*필리핀 전지역\n\n회원 혜택\n우대 환율 적용\n출장 서비스\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=13&sca=%EA%B8%B0%ED%83%80"
   },
   {
     category: "기타",
     name: "🏆Winn 금융",
     lat: 15.1975926,
-    lng: 120.5572101,
+    lng: 120.55729,
     desc: "*필리핀 전지역\n\n회원 혜택\n업체 문의\n\n상세 정보\nhttps://angphil-ph.com/bbs/board.php?bo_table=ta_partners&wr_id=454&sca=%EA%B8%B0%ED%83%80"
   },
   {
