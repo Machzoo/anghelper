@@ -227,7 +227,7 @@
       <div class="banner" id="diffBanner">계산 중...</div>
 
       <div class="formula-note" id="rateBaseTimeNote">
-        * 환율 기준 시간: 확인 중... · 해외 갱신 데이터 기준이므로 하나은행 고시 환율과 1~3원 정도의 오차가 존재합니다.
+        * 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.
       </div>
     </section>
 
@@ -346,16 +346,15 @@
 
           const effectiveDate = baseDate && !isNaN(baseDate.getTime()) ? baseDate : new Date();
           const baseTimeText = formatKstDateTime(effectiveDate);
-          const fetchedTimeText = formatKstDateTime(new Date());
 
           rateStatus.textContent = `고시 기준: ${baseTimeText}`;
-          rateBaseTimeNote.textContent = `* 환율 기준 시간: ${baseTimeText} (조회: ${fetchedTimeText}) · 해외 갱신 데이터 기준이므로 하나은행 고시 환율과 1~3원 정도의 오차가 존재합니다.`;
+          rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
         } else {
           throw new Error("Missing data");
         }
       } catch (err) {
         rateStatus.textContent = "조회 지연/실패 (수동 입력 가능)";
-        rateBaseTimeNote.textContent = "* 환율 기준 시간: 자동 조회 실패로 기본값이 표시되었습니다 · 해외 갱신 데이터 기준이므로 하나은행 고시 환율과 1~3원 정도의 오차가 존재합니다.";
+        rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
       }
       calculateExchange();
     }
