@@ -3,9 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ang Helper</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <title>Ang Helper - 메인</title>
   <style>
     :root {
       --bg: #f5f7fa;
@@ -16,7 +14,7 @@
       --border: #e5e7eb;
       --accent-bg: #eff6ff;
     }
-    * { box-sizing: border-box; scroll-behavior: smooth; }
+    * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
@@ -42,8 +40,17 @@
       gap: 12px;
       flex-wrap: wrap;
     }
-    .brand { font-weight: 800; font-size: 1.05rem; color: var(--text); text-decoration: none; }
-    nav { display: flex; gap: 8px; flex-wrap: wrap; }
+    .brand {
+      font-weight: 800;
+      font-size: 1.05rem;
+      color: var(--text);
+      text-decoration: none;
+    }
+    nav {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
     nav a {
       text-decoration: none;
       color: var(--text);
@@ -53,18 +60,30 @@
       border-radius: 8px;
       background: #f3f4f6;
     }
-    nav a:hover { background: var(--primary); color: #fff; }
-    main { max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; }
-    .hero, section.panel {
+    nav a:hover, nav a.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 16px 60px;
+    }
+    .hero {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 24px;
-      margin-bottom: 28px;
+      padding: 28px 24px;
     }
-    section.panel { scroll-margin-top: 76px; }
-    .hero h1 { margin: 0 0 8px; font-size: 1.55rem; }
-    .hero p { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 1.55rem;
+    }
+    .hero p {
+      margin: 0 0 20px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
     .quick-menu {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -79,326 +98,48 @@
       padding: 16px;
       background: #fafafa;
     }
-    .menu-card:hover { border-color: var(--primary); background: var(--accent-bg); }
-    .menu-card strong { display: block; font-size: 1.02rem; margin-bottom: 4px; }
-    .menu-card span { font-size: 0.86rem; color: var(--muted); }
-    .section-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 12px;
-    }
-    .section-header h2 { margin: 0; font-size: 1.25rem; }
-    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .status-text { font-size: 0.82rem; color: var(--muted); }
-    .refresh-btn {
-      border: 1px solid #d1d5db;
-      background: #fff;
-      color: var(--text);
-      padding: 6px 11px;
-      border-radius: 8px;
-      font-size: 0.82rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .refresh-btn:hover { border-color: var(--primary); color: var(--primary); }
-    .input-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
-    }
-    .field { display: flex; flex-direction: column; gap: 6px; }
-    .field label { font-size: 0.85rem; font-weight: 700; color: #374151; }
-    .field input {
-      padding: 10px 12px;
-      border: 1px solid #d1d5db;
-      border-radius: 8px;
-      font-size: 1rem;
-      font-weight: 600;
-    }
-    .field input:focus { outline: none; border-color: var(--primary); }
-    .result-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .result-box {
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px 16px;
-      background: #f9fafb;
-    }
-    .result-box .label { font-size: 0.84rem; color: var(--muted); margin-bottom: 4px; }
-    .result-box .value { font-size: 1.25rem; font-weight: 800; color: var(--text); }
-    .banner {
-      padding: 14px 16px;
-      border-radius: 10px;
+    .menu-card:hover {
+      border-color: var(--primary);
       background: var(--accent-bg);
-      border: 1px solid #bfdbfe;
-      color: #1e3a8a;
-      font-weight: 700;
-      font-size: 0.98rem;
     }
-    .formula-note { margin-top: 12px; font-size: 0.8rem; color: var(--muted); }
-    #map { width: 100%; height: 420px; border-radius: 12px; border: 1px solid var(--border); z-index: 1; }
-    .place-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-    .place-btn {
-      border: 1px solid #d1d5db;
-      background: #fff;
-      color: var(--text);
-      padding: 7px 12px;
-      border-radius: 8px;
+    .menu-card strong {
+      display: block;
+      font-size: 1.02rem;
+      margin-bottom: 4px;
+    }
+    .menu-card span {
       font-size: 0.86rem;
-      font-weight: 600;
-      cursor: pointer;
+      color: var(--muted);
     }
-    .place-btn:hover { border-color: var(--primary); color: var(--primary); }
   </style>
 </head>
 <body>
   <header>
     <div class="nav-container">
-      <a href="#home" class="brand">ANG HELPER</a>
+      <a href="index.html" class="brand">ANG HELPER</a>
       <nav>
-        <a href="#home">메인</a>
-        <a href="#calculator">환율 계산기</a>
-        <a href="#map-section">지도</a>
+        <a href="index.html" class="active">메인</a>
+        <a href="calculator.html">환율 계산기</a>
+        <a href="map.html">지도</a>
       </nav>
     </div>
   </header>
 
   <main>
-    <section id="home" class="hero">
+    <section class="hero">
       <h1>메인 페이지</h1>
-      <p>원하는 항목을 선택하면 해당 기능으로 바로 이동합니다.</p>
+      <p>원하는 항목을 선택하면 해당 페이지로 이동합니다.</p>
       <div class="quick-menu">
-        <a href="#calculator" class="menu-card">
+        <a href="calculator.html" class="menu-card">
           <strong>1. 환율 계산기</strong>
           <span>할머니 예상환전 vs 트래블로그 만 페소 기준 비교</span>
         </a>
-        <a href="#map-section" class="menu-card">
+        <a href="map.html" class="menu-card">
           <strong>2. 지도</strong>
           <span>주요 위치 핀 확인 및 이동</span>
         </a>
       </div>
     </section>
-
-    <section id="calculator" class="panel">
-      <div class="section-header">
-        <h2>환율 계산기</h2>
-        <div class="header-actions">
-          <span class="status-text" id="rateStatus">환율 불러오는 중...</span>
-          <button type="button" class="refresh-btn" id="refreshRateBtn">환율 새로고침</button>
-        </div>
-      </div>
-
-      <div class="input-grid">
-        <div class="field">
-          <label for="usdRate">달러 환율</label>
-          <input type="number" id="usdRate" step="0.01" value="1322.3" />
-        </div>
-        <div class="field">
-          <label for="phpRate">페소 환율</label>
-          <input type="number" id="phpRate" step="0.01" value="20.63" />
-        </div>
-        <div class="field">
-          <label for="grandmaRate">할머니 예상환율</label>
-          <input type="number" id="grandmaRate" step="0.01" value="63.9" />
-        </div>
-      </div>
-
-      <div class="result-grid">
-        <div class="result-box">
-          <div class="label">만 페소 당 · 할머니 예상환전</div>
-          <div class="value" id="grandmaResult">- 원</div>
-        </div>
-        <div class="result-box">
-          <div class="label">만 페소 당 · 트래블로그</div>
-          <div class="value" id="travelogResult">- 원</div>
-        </div>
-      </div>
-
-      <div class="banner" id="diffBanner">계산 중...</div>
-
-      <div class="formula-note" id="rateBaseTimeNote">
-        * 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.
-      </div>
-    </section>
-
-    <section id="map-section" class="panel">
-      <div class="section-header">
-        <h2>지도</h2>
-        <span class="status-text">OpenStreetMap + Leaflet</span>
-      </div>
-      <div class="place-buttons" id="placeButtons"></div>
-      <div id="map"></div>
-    </section>
   </main>
-
-  <script>
-    const usdInput = document.getElementById("usdRate");
-    const phpInput = document.getElementById("phpRate");
-    const grandmaInput = document.getElementById("grandmaRate");
-    const rateStatus = document.getElementById("rateStatus");
-    const rateBaseTimeNote = document.getElementById("rateBaseTimeNote");
-
-    function formatNum(num, decimals = 0) {
-      if (!isFinite(num)) return "-";
-      return num.toLocaleString("ko-KR", {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals
-      });
-    }
-
-    function formatKstDateTime(dateObj) {
-      const kstStr = dateObj.toLocaleString("ko-KR", {
-        timeZone: "Asia/Seoul",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false
-      });
-      return `${kstStr} (KST)`;
-    }
-
-    function calculateExchange() {
-      const usdRate = parseFloat(usdInput.value) || 0;
-      const prefRate = usdRate * 1.00175;
-      const phpRate = parseFloat(phpInput.value) || 0;
-      const grandmaRate = parseFloat(grandmaInput.value) || 0;
-
-      const targetPeso = 10000;
-      const grandmaCost = grandmaRate > 0 ? (targetPeso / grandmaRate) * prefRate : 0;
-      const travelogCost = targetPeso * phpRate;
-
-      document.getElementById("grandmaResult").textContent = `${formatNum(grandmaCost, 2)} 원`;
-      document.getElementById("travelogResult").textContent = `${formatNum(travelogCost, 0)} 원`;
-
-      const diff = Math.abs(grandmaCost - travelogCost);
-      const banner = document.getElementById("diffBanner");
-
-      if (grandmaCost === 0 || travelogCost === 0) {
-        banner.textContent = "환율 값을 입력해 주세요.";
-        return;
-      }
-
-      if (travelogCost < grandmaCost) {
-        banner.textContent = `트래블로그가 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
-      } else if (grandmaCost < travelogCost) {
-        banner.textContent = `할머니 예상환전이 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
-      } else {
-        banner.textContent = "두 방식의 만페소당 비용이 동일합니다.";
-      }
-    }
-
-    async function fetchWithTimeout(url, ms = 5000) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), ms);
-      try {
-        return await fetch(url, { signal: controller.signal, cache: "no-store" });
-      } finally {
-        clearTimeout(timer);
-      }
-    }
-
-    async function fetchLiveRates() {
-      rateStatus.textContent = "환율 조회 중...";
-      const ts = Date.now();
-      try {
-        let krwPerUsd = null;
-        let phpPerUsd = null;
-        let baseDate = null;
-
-        try {
-          const res1 = await fetchWithTimeout(`https://open.er-api.com/v6/latest/USD?t=${ts}`, 5000);
-          if (!res1.ok) throw new Error("ER-API error");
-          const data1 = await res1.json();
-          krwPerUsd = data1?.rates?.KRW;
-          phpPerUsd = data1?.rates?.PHP;
-          if (data1?.time_last_update_utc) {
-            baseDate = new Date(data1.time_last_update_utc);
-          }
-        } catch (e1) {
-          const res2 = await fetchWithTimeout(
-            `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json?t=${ts}`,
-            5000
-          );
-          if (!res2.ok) throw new Error("jsDelivr error");
-          const data2 = await res2.json();
-          krwPerUsd = data2?.usd?.krw;
-          phpPerUsd = data2?.usd?.php;
-          if (data2?.date) {
-            baseDate = new Date(`${data2.date}T00:00:00Z`);
-          }
-        }
-
-        if (krwPerUsd && phpPerUsd) {
-          const usdToPhp = Number(phpPerUsd);
-          usdInput.value = Number(krwPerUsd).toFixed(2);
-          phpInput.value = Number(krwPerUsd / usdToPhp).toFixed(2);
-          grandmaInput.value = (usdToPhp - 0.25).toFixed(2);
-
-          const effectiveDate = baseDate && !isNaN(baseDate.getTime()) ? baseDate : new Date();
-          const baseTimeText = formatKstDateTime(effectiveDate);
-
-          rateStatus.textContent = `고시 기준: ${baseTimeText}`;
-          rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
-        } else {
-          throw new Error("Missing data");
-        }
-      } catch (err) {
-        rateStatus.textContent = "조회 지연/실패 (수동 입력 가능)";
-        rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
-      }
-      calculateExchange();
-    }
-
-    [usdInput, phpInput, grandmaInput].forEach((el) => {
-      el.addEventListener("input", calculateExchange);
-    });
-
-    document.getElementById("refreshRateBtn").addEventListener("click", fetchLiveRates);
-
-    calculateExchange();
-    fetchLiveRates();
-
-    if (typeof L !== "undefined") {
-      const places = [
-        { name: "앙헬레스 중심 (예시)", lat: 15.145, lng: 120.5887, desc: "좌표를 원하는 위치로 변경해 사용하세요." },
-        { name: "클라크 국제공항 (예시)", lat: 15.1858, lng: 120.56, desc: "공항 위치 핀 예시입니다." }
-      ];
-
-      const map = L.map("map").setView([places[0].lat, places[0].lng], 13);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19
-      }).addTo(map);
-
-      const btnContainer = document.getElementById("placeButtons");
-      places.forEach((place) => {
-        const marker = L.marker([place.lat, place.lng])
-          .addTo(map)
-          .bindPopup(`<strong>${place.name}</strong><br>${place.desc}`);
-
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "place-btn";
-        btn.textContent = place.name;
-        btn.addEventListener("click", () => {
-          map.setView([place.lat, place.lng], 15);
-          marker.openPopup();
-        });
-        btnContainer.appendChild(btn);
-      });
-    }
-  </script>
 </body>
 </html>
