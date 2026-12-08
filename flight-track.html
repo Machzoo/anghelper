@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>7개 편명 비행 상태 확인 + 항적 조회</title>
+  <title>7개 편명 비행 상태 및 항적 조회</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
@@ -114,7 +114,7 @@
     <section class="panel">
       <h1>관심 편명 7개 비행 상태 및 항적 조회</h1>
       <p class="desc">
-        1차로 무료 ADS-B 피드에서 비행 중 여부를 확인한 뒤, 비행 중일 때만 OpenSky 항적(`/tracks`)을 불러와 누적 표시합니다.
+        <strong>Show Map</strong>을 누르면 비행 상태를 확인하고, 이륙 전·비행 중·착륙 상태를 안내하며 항적을 표시합니다.
       </p>
 
       <div class="table-wrap">
@@ -147,10 +147,11 @@
       { code: "LJ641",  aliases: ["LJ641",  "JNA641"] }
     ];
 
-    // 상태 조회 캐시(45초) 및 누적 항적 저장소
     const STATE_CACHE_MS = 45 * 1000;
     const TRACK_CACHE_MS = 90 * 1000;
-    const flightStore = {}; // { [code]: { icao24, statusInfo, coords, stateCheckedAt, trackFetchedAt } }
+
+    // { [code]: { icao24, statusInfo, coords, hasEverAirborne, stateCheckedAt, trackFetchedAt } }
+    const flightStore = {};
 
     const tbody = document.getElementById("watchlistBody");
     const infoBox = document.getElementById("flightInfoBox");
@@ -195,7 +196,6 @@
         : (typeof ac.alt_geom === "number" ? ac.alt_geom : null);
       const speedKt = typeof ac.gs === "number" ? ac.gs : null;
 
-      // 비행 중 판별: 지상("ground")이 아니고, 좌표가 있으며, 속도나 고도가 비행 수준인 경우
       const isAirborne =
         !isGroundAlt &&
         lat !== null &&
@@ -222,27 +222,19 @@
         { name: "airplanes.live", url: `https://api.airplanes.live/v2/callsign/${clean}` }
       ];
 
-      let lastErr = null;
       for (const ep of endpoints) {
         try {
           const res = await fetch(ep.url);
-          if (!res.ok) {
-            lastErr = new Error(`${ep.name} 응답 ${res.status}`);
-            continue;
-          }
+          if (!res.ok) continue;
           const json = await res.json();
           const list = Array.isArray(json.ac) ? json.ac : [];
           if (list.length > 0) {
             const parsed = normalizeAdsbAircraft(list[0], ep.name);
             if (parsed) return parsed;
           }
-        } catch (err) {
-          lastErr = err;
+        } catch (_) {
+          // 다음 엔드포인트 시도
         }
-      }
-
-      if (lastErr) {
-        console.warn("무료 ADS-B 조회 경고:", lastErr.message);
       }
       return null;
     }
@@ -262,10 +254,18 @@
       return await res.json();
     }
 
-    function renderResult(item, record, noteText) {
+    function getPhaseLabel(record) {
+      const st = record.statusInfo;
+      if (st && st.isAirborne) return "비행 중";
+      const hasHistory = Boolean(record.hasEverAirborne) || (Array.isArray(record.coords) && record.coords.length > 0);
+      return hasHistory ? "착륙했습니다." : "이륙 전입니다.";
+    }
+
+    function renderResult(item, record, summaryMessage) {
       trackLayer.clearLayers();
       const coords = record.coords || [];
       const st = record.statusInfo;
+      const phaseLabel = getPhaseLabel(record);
 
       if (coords.length > 0) {
         const polyline = L.polyline(coords, {
@@ -288,30 +288,26 @@
           .addTo(trackLayer);
 
         if (coords.length === 0) {
-          map.setView([st.lat, st.lon], 8);
+          map.setView([st.lat, lon], 8);
         }
 
-        const flightStateText = st.isAirborne ? "비행 중 (Airborne)" : "지상/미확인 (Not Airborne)";
         const altText = typeof st.altMeters === "number" ? `${Math.round(st.altMeters).toLocaleString()} m` : "-";
         const speedText = typeof st.speedKmh === "number" ? `${Math.round(st.speedKmh).toLocaleString()} km/h` : "-";
 
         setInfo(
-          `<strong>편명:</strong> ${item.code} &nbsp;|&nbsp; ` +
+          `<strong>${item.code}: ${phaseLabel}</strong><br>` +
           `<strong>ICAO24:</strong> ${record.icao24 || "-"} &nbsp;|&nbsp; ` +
-          `<strong>상태:</strong> ${flightStateText} &nbsp;|&nbsp; ` +
           `<strong>출처:</strong> ${st.source}<br>` +
           `<strong>좌표:</strong> ${st.lat.toFixed(4)}, ${st.lon.toFixed(4)} &nbsp;|&nbsp; ` +
           `<strong>고도:</strong> ${altText} &nbsp;|&nbsp; ` +
           `<strong>속도:</strong> ${speedText} &nbsp;|&nbsp; ` +
           `<strong>누적 항적 포인트:</strong> ${coords.length}개<br>` +
-          `<span style="color:#6b7280;">${noteText}</span>`
+          `<span style="color:#6b7280;">${summaryMessage}</span>`
         );
       } else {
         setInfo(
-          `<strong>편명:</strong> ${item.code} &nbsp;|&nbsp; ` +
-          `<strong>ICAO24:</strong> ${record.icao24 || "-"} &nbsp;|&nbsp; ` +
-          `<strong>누적 항적 포인트:</strong> ${coords.length}개<br>` +
-          `<span style="color:#6b7280;">${noteText}</span>`
+          `<strong>${item.code}: ${phaseLabel}</strong><br>` +
+          `<span style="color:#6b7280;">${summaryMessage}</span>`
         );
       }
     }
@@ -327,16 +323,20 @@
           icao24: "",
           statusInfo: null,
           coords: [],
+          hasEverAirborne: false,
           stateCheckedAt: 0,
           trackFetchedAt: 0
         };
 
         let statusInfo = prev.statusInfo;
         if (!prev.stateCheckedAt || (now - prev.stateCheckedAt) >= STATE_CACHE_MS) {
-          setInfo(`<strong>${item.code}</strong> 무료 ADS-B 피드로 비행 상태 확인 중...`);
+          setInfo(`<strong>${item.code}</strong> 상태 확인 중...`);
           const freshStatus = await checkAirborneStatus(item.aliases);
           if (freshStatus) {
             statusInfo = freshStatus;
+          } else if (prev.statusInfo) {
+            // 이전에 상태가 잡혔다가 현재 피드에서 빠진 경우
+            statusInfo = { ...prev.statusInfo, isAirborne: false };
           }
           prev.stateCheckedAt = now;
         }
@@ -345,27 +345,31 @@
         prev.icao24 = icao24;
         prev.statusInfo = statusInfo;
 
-        // 비행 중이 아닐 때는 OpenSky 항적 조회를 건너뜀
+        if (statusInfo && statusInfo.isAirborne) {
+          prev.hasEverAirborne = true;
+        }
+
+        // 비행 중이 아닐 때: "이륙 전입니다." 또는 "착륙했습니다." 안내
         if (!statusInfo || !statusInfo.isAirborne) {
           flightStore[item.code] = prev;
-          renderResult(
-            item,
-            prev,
-            "비행 중 상태로 확인되지 않아 OpenSky 항적 호출을 생략했습니다 (기존 누적 항적만 표시)."
-          );
+          const hasHistory = prev.hasEverAirborne || (prev.coords && prev.coords.length > 0);
+          const msg = hasHistory
+            ? "착륙했습니다. (누적된 항적만 표시합니다.)"
+            : "이륙 전입니다.";
+          renderResult(item, prev, msg);
           return;
         }
 
-        // 비행 중일 때만 OpenSky /tracks 조회 (캐시 주기 내에는 재사용)
+        // 비행 중일 때만 OpenSky /tracks 조회
         if (!icao24) {
           flightStore[item.code] = prev;
-          renderResult(item, prev, "비행 중으로 보이나 ICAO24 식별자를 찾지 못해 항적을 조회하지 못했습니다.");
+          renderResult(item, prev, "비행 중이나 ICAO24를 찾지 못해 항적을 조회하지 못했습니다.");
           return;
         }
 
         if (!prev.trackFetchedAt || (now - prev.trackFetchedAt) >= TRACK_CACHE_MS) {
           btn.textContent = "항적 조회 중...";
-          setInfo(`<strong>${item.code} (${icao24})</strong> 비행 중 확인됨 — OpenSky 항적 불러오는 중...`);
+          setInfo(`<strong>${item.code} (${icao24})</strong> 비행 중 — OpenSky 항적 불러오는 중...`);
           const trackData = await fetchOpenSkyTrack(icao24);
           const pathList = Array.isArray(trackData.path) ? trackData.path : [];
           const newCoords = pathList
@@ -377,30 +381,5 @@
         }
 
         flightStore[item.code] = prev;
-        renderResult(item, prev, "비행 중 상태에서 OpenSky 항적을 반영했습니다.");
-      } catch (err) {
-        setInfo(
-          `조회 중 오류가 발생했습니다: ${err.message}<br>` +
-          `<span style="color:#6b7280;">네트워크, CORS 또는 API 요청 한도(429) 여부를 확인해 주세요.</span>`
-        );
-      } finally {
-        btn.disabled = false;
-        btn.textContent = origText;
-      }
-    }
-
-    WATCHLIST.forEach((item, idx) => {
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td>${idx + 1}</td>
-        <td><strong>${item.code}</strong></td>
-        <td>${item.aliases.join(", ")}</td>
-        <td><button type="button" class="show-map-btn">Show Map</button></td>
-      `;
-      const btn = tr.querySelector(".show-map-btn");
-      btn.addEventListener("click", () => handleShowMap(item, btn));
-      tbody.appendChild(tr);
-    });
-  </script>
-</body>
-</html>
+        renderResult(item, prev, "비행 중 항적을 표시하고 있습니다.");
+      } catch (
