@@ -3,12 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ang Helper - 메인</title>
+  <title>Ang Helper - 메인 페이지</title>
   <style>
     :root {
-      --bg: #f5f7fa;
+      --bg: #f4f6fb;
       --card: #ffffff;
-      --text: #1f2937;
+      --text: #111827;
       --muted: #6b7280;
       --primary: #2563eb;
       --border: #e5e7eb;
@@ -142,49 +142,64 @@
       margin: 0 auto;
       padding: 24px 16px 60px;
     }
-    section.panel {
+    section.main-panel {
       background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
+      border: 1px solid #e2e8f0;
+      border-radius: 20px;
       padding: 28px 24px;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
     }
-    h1 {
+    .panel-header {
+      margin-bottom: 22px;
+    }
+    .panel-header h1 {
       margin: 0 0 6px;
       font-size: 1.5rem;
+      font-weight: 800;
+      color: #111827;
     }
-    .subtitle {
-      margin: 0 0 24px;
+    .panel-header p {
+      margin: 0;
+      font-size: 0.92rem;
       color: var(--muted);
-      font-size: 0.95rem;
     }
     .menu-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 16px;
     }
     .menu-card {
-      display: block;
-      text-decoration: none;
-      color: var(--text);
-      background: #fff;
-      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-height: 104px;
+      padding: 20px 22px;
       border-radius: 14px;
-      padding: 20px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      text-decoration: none;
+      color: inherit;
       transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
     }
     .menu-card:hover {
-      border-color: var(--primary);
-      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+      border-color: #cbd5e1;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06);
       transform: translateY(-1px);
     }
-    .menu-title {
-      font-size: 1.08rem;
+    .menu-card-title {
+      font-size: 1.06rem;
       font-weight: 800;
+      color: #111827;
       margin-bottom: 6px;
     }
-    .menu-desc {
-      font-size: 0.9rem;
+    .menu-card-sub {
+      font-size: 0.88rem;
       color: var(--muted);
+    }
+    @media (max-width: 768px) {
+      .menu-grid {
+        grid-template-columns: 1fr;
+      }
     }
     @media (max-width: 600px) {
       .nav-container {
@@ -204,16 +219,16 @@
       main {
         padding: 14px 10px 44px;
       }
-      section.panel {
-        padding: 18px 14px;
-        border-radius: 12px;
+      section.main-panel {
+        padding: 20px 16px;
+        border-radius: 16px;
       }
-      h1 {
-        font-size: 1.25rem;
+      .panel-header h1 {
+        font-size: 1.3rem;
       }
-      .subtitle {
-        font-size: 0.86rem;
-        margin-bottom: 16px;
+      .menu-card {
+        min-height: 88px;
+        padding: 16px 18px;
       }
     }
   </style>
@@ -263,40 +278,46 @@
             <span class="menu-popup-title">비행 조회</span>
             <span class="menu-popup-sub">관심 편명 비행 상태 및 항적 지도</span>
           </a>
+          <a href="bus.html" role="menuitem">
+            <span class="menu-popup-title">제네시스 버스</span>
+            <span class="menu-popup-sub">제네시스 버스 시간표 이미지</span>
+          </a>
         </div>
       </div>
     </div>
   </header>
 
   <main>
-    <section class="panel">
-      <h1>메인 페이지</h1>
-      <p class="subtitle">원하는 항목을 선택하면 해당 페이지로 이동합니다.</p>
+    <section class="main-panel">
+      <div class="panel-header">
+        <h1>메인 페이지</h1>
+        <p>원하는 항목을 선택하면 해당 페이지로 이동합니다.</p>
+      </div>
 
       <div class="menu-grid">
         <a href="calculator.html" class="menu-card">
-          <div class="menu-title">환율 계산기</div>
-          <div class="menu-desc">트래블로그 VS 달러 이중환전</div>
+          <span class="menu-card-title">환율 계산기</span>
+          <span class="menu-card-sub">트래블로그 VS 달러 이중환전</span>
         </a>
 
         <a href="map.html" class="menu-card">
-          <div class="menu-title">좌표 리스트</div>
-          <div class="menu-desc">Bar, KTV, JTV 좌표</div>
+          <span class="menu-card-title">좌표 리스트</span>
+          <span class="menu-card-sub">Bar, KTV, JTV 좌표</span>
         </a>
 
         <a href="partners.html" class="menu-card">
-          <div class="menu-title">앙필 제휴</div>
-          <div class="menu-desc">앙필 제휴 업체 위치 및 혜택 안내</div>
+          <span class="menu-card-title">앙필 제휴</span>
+          <span class="menu-card-sub">앙필 제휴 업체 위치 및 혜택 안내</span>
         </a>
 
         <a href="flight-track.html" class="menu-card">
-          <div class="menu-title">비행 조회</div>
-          <div class="menu-desc">클락행 비행 상태 및 항적 지도</div>
+          <span class="menu-card-title">비행 조회</span>
+          <span class="menu-card-sub">클락행 비행 상태 및 항적 지도</span>
         </a>
 
-        <a href="bus.html">
-  <span class="menu-title">제네시스 버스</span>
-  <span class="menu-sub">제네시스 버스 시간표 이미지</span>
+        <a href="bus.html" class="menu-card">
+          <span class="menu-card-title">제네시스 버스</span>
+          <span class="menu-card-sub">제네시스 버스 시간표 이미지</span>
         </a>
       </div>
     </section>
