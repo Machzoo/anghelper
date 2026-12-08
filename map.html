@@ -3,9 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ang Helper - 지도</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <title>Ang Helper - 좌표 리스트</title>
   <script src="places.js"></script>
   <style>
     :root {
@@ -95,7 +93,7 @@
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
       align-items: center;
     }
     .filter-btn {
@@ -126,98 +124,72 @@
       border: 1px solid rgba(0, 0, 0, 0.15);
       flex-shrink: 0;
     }
-    .place-select, .place-search {
+    .place-search {
       padding: 7px 10px;
       border: 1px solid #d1d5db;
       border-radius: 8px;
       font-size: 0.88rem;
       background: #fff;
       color: var(--text);
+      min-width: 200px;
     }
-    .place-search {
-      min-width: 170px;
-    }
-    .place-select {
-      min-width: 210px;
-      font-weight: 600;
-    }
-    .info-table-wrap {
-      display: none;
-      margin-bottom: 14px;
+    .list-table-wrap {
       border: 1px solid var(--border);
       border-radius: 12px;
       overflow-x: auto;
-      background: #f9fafb;
+      background: #ffffff;
     }
-    .info-table-wrap.visible {
-      display: block;
-    }
-    .info-table {
+    .list-table {
       width: 100%;
       border-collapse: collapse;
       font-size: 0.9rem;
     }
-    .info-table th,
-    .info-table td {
-      padding: 9px 12px;
+    .list-table th,
+    .list-table td {
+      padding: 10px 12px;
       border-bottom: 1px solid var(--border);
       text-align: left;
       vertical-align: top;
     }
-    .info-table tr:last-child th,
-    .info-table tr:last-child td {
+    .list-table tr:last-child td {
       border-bottom: none;
     }
-    .info-table th {
-      width: 110px;
+    .list-table th {
       background: #f3f4f6;
       font-weight: 700;
       color: #374151;
       white-space: nowrap;
     }
-    .info-table td {
-      background: #ffffff;
+    .list-table td {
       white-space: pre-line;
       word-break: keep-all;
       overflow-wrap: break-word;
     }
-    .info-link {
+    .coord-text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84rem;
+      color: #374151;
+      white-space: nowrap;
+    }
+    .copy-btn {
+      border: 1px solid #d1d5db;
+      background: #f9fafb;
+      color: var(--text);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .copy-btn:hover {
+      background: #e5e7eb;
+    }
+    .list-link {
       color: #2563eb;
       font-weight: 600;
       text-decoration: underline;
       word-break: break-all;
-    }
-    .info-link:hover {
-      color: #1d4ed8;
-    }
-    #map {
-      width: 100%;
-      height: 520px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      z-index: 1;
-    }
-    .custom-pin-wrapper {
-      background: transparent;
-      border: none;
-    }
-    .custom-pin {
-      width: 28px;
-      height: 28px;
-      border-radius: 50% 50% 50% 0;
-      transform: rotate(-45deg);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 2px solid #ffffff;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
-    }
-    .custom-pin span {
-      transform: rotate(45deg);
-      color: #ffffff;
-      font-size: 10px;
-      font-weight: 800;
-      line-height: 1;
     }
   </style>
 </head>
@@ -228,7 +200,8 @@
       <nav>
         <a href="index.html">메인</a>
         <a href="calculator.html">환율 계산기</a>
-        <a href="map.html" class="active">지도</a>
+        <a href="map.html" class="active">좌표 리스트</a>
+        <a href="partners.html">앙필 제휴</a>
       </nav>
     </div>
   </header>
@@ -236,39 +209,41 @@
   <main>
     <section class="panel">
       <div class="section-header">
-        <h1>지도</h1>
+        <h1>좌표 리스트</h1>
       </div>
 
       <div class="controls" id="categoryFilters"></div>
       <div class="controls">
-        <input type="text" id="placeSearch" class="place-search" placeholder="장소명 검색..." />
-        <select id="placeSelect" class="place-select">
-          <option value="">장소 선택 후 이동</option>
-        </select>
+        <input type="text" id="placeSearch" class="place-search" placeholder="장소명/메모 검색..." />
       </div>
 
-      <div class="info-table-wrap" id="placeInfoWrap">
-        <table class="info-table">
-          <tbody>
+      <div class="list-table-wrap">
+        <table class="list-table">
+          <thead>
             <tr>
+              <th>구분</th>
               <th>장소명</th>
-              <td id="infoName"></td>
-            </tr>
-            <tr>
+              <th>위도, 경도</th>
+              <th>복사</th>
               <th>상세 정보</th>
-              <td id="infoDesc"></td>
             </tr>
-          </tbody>
+          </thead>
+          <tbody id="coordListBody"></tbody>
         </table>
       </div>
-
-      <div id="map"></div>
     </section>
   </main>
 
   <script>
     const safeStyles = typeof categoryStyles !== "undefined" ? categoryStyles : {};
     const safePlaces = typeof places !== "undefined" ? places : [];
+
+    const filterContainer = document.getElementById("categoryFilters");
+    const searchInput = document.getElementById("placeSearch");
+    const tbody = document.getElementById("coordListBody");
+
+    const categories = ["전체", ...Object.keys(safeStyles)];
+    let activeCategory = "전체";
 
     function escapeHtml(str) {
       return String(str)
@@ -286,14 +261,10 @@
       let match;
 
       while ((match = urlRegex.exec(text)) !== null) {
-        const plainPart = text.slice(lastIndex, match.index);
-        result += escapeHtml(plainPart);
-
+        result += escapeHtml(text.slice(lastIndex, match.index));
         const rawUrl = match[0];
         const safeHref = escapeHtml(rawUrl);
-        const safeLabel = escapeHtml(rawUrl);
-        result += `<a class="info-link" href="${safeHref}" target="_blank" rel="noopener noreferrer">${safeLabel}</a>`;
-
+        result += `<a class="list-link" href="${safeHref}" target="_blank" rel="noopener noreferrer">${escapeHtml(rawUrl)}</a>`;
         lastIndex = urlRegex.lastIndex;
       }
 
@@ -301,134 +272,83 @@
       return result.trim() ? result : "-";
     }
 
-    function createCategoryIcon(category) {
-      const style = safeStyles[category] || { color: "#2563eb", badge: "•" };
-      return L.divIcon({
-        className: "custom-pin-wrapper",
-        html: `<div class="custom-pin" style="background:${style.color};"><span>${escapeHtml(style.badge)}</span></div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 28],
-        popupAnchor: [0, -26]
+    function renderList() {
+      const keyword = searchInput.value.trim().toLowerCase();
+      const filtered = safePlaces.filter((p) => {
+        const matchCat = activeCategory === "전체" || p.category === activeCategory;
+        const matchText =
+          !keyword ||
+          p.name.toLowerCase().includes(keyword) ||
+          p.category.toLowerCase().includes(keyword) ||
+          (p.desc && p.desc.toLowerCase().includes(keyword));
+        return matchCat && matchText;
+      });
+
+      tbody.innerHTML = "";
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5">검색 결과가 없습니다.</td></tr>';
+        return;
+      }
+
+      filtered.forEach((place) => {
+        const coordStr = `${place.lat}, ${place.lng}`;
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${escapeHtml(place.category)}</td>
+          <td><strong>${escapeHtml(place.name)}</strong></td>
+          <td class="coord-text">${escapeHtml(coordStr)}</td>
+          <td><button type="button" class="copy-btn">복사</button></td>
+          <td>${formatDescWithLinks(place.desc || "")}</td>
+        `;
+
+        const copyBtn = tr.querySelector(".copy-btn");
+        copyBtn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(coordStr);
+            const orig = copyBtn.textContent;
+            copyBtn.textContent = "복사됨";
+            setTimeout(() => {
+              copyBtn.textContent = orig;
+            }, 1200);
+          } catch (_) {
+            // 클립보드 권한 미허용 시 무시
+          }
+        });
+
+        tbody.appendChild(tr);
       });
     }
 
-    if (typeof L !== "undefined") {
-      const map = L.map("map").setView([15.167, 120.578], 14);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19
-      }).addTo(map);
+    categories.forEach((cat) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `filter-btn${cat === activeCategory ? " active" : ""}`;
 
-      const markerLayer = L.layerGroup().addTo(map);
-      const filterContainer = document.getElementById("categoryFilters");
-      const searchInput = document.getElementById("placeSearch");
-      const selectEl = document.getElementById("placeSelect");
-      const infoWrap = document.getElementById("placeInfoWrap");
-      const infoName = document.getElementById("infoName");
-      const infoDesc = document.getElementById("infoDesc");
+      if (cat !== "전체" && safeStyles[cat]) {
+        const dot = document.createElement("span");
+        dot.className = "filter-dot";
+        dot.style.background = safeStyles[cat].color;
+        btn.appendChild(dot);
 
-      const categories = ["전체", ...Object.keys(safeStyles)];
-      let activeCategory = "전체";
-      let placeByIndex = new Map();
-
-      function hidePlaceInfo() {
-        infoWrap.classList.remove("visible");
+        const label = document.createElement("span");
+        label.textContent = `${cat} (${safeStyles[cat].badge})`;
+        btn.appendChild(label);
+      } else {
+        btn.textContent = cat;
       }
 
-      function showPlaceInfo(place, moveMap = false) {
-        if (!place) {
-          hidePlaceInfo();
-          return;
-        }
-        infoName.textContent = place.name;
-        infoDesc.innerHTML = formatDescWithLinks(place.desc || "");
-        infoWrap.classList.add("visible");
-
-        if (moveMap) {
-          map.setView([place.lat, place.lng], 17);
-        }
-      }
-
-      function renderPlaces() {
-        const keyword = searchInput.value.trim().toLowerCase();
-        const filtered = safePlaces.filter((p) => {
-          const matchCat = activeCategory === "전체" || p.category === activeCategory;
-          const matchText =
-            !keyword ||
-            p.name.toLowerCase().includes(keyword) ||
-            p.category.toLowerCase().includes(keyword) ||
-            (p.desc && p.desc.toLowerCase().includes(keyword));
-          return matchCat && matchText;
-        });
-
-        markerLayer.clearLayers();
-        placeByIndex.clear();
-        selectEl.innerHTML = '<option value="">장소 선택 후 이동</option>';
-        hidePlaceInfo();
-
-        filtered.forEach((place, idx) => {
-          const key = String(idx);
-          const marker = L.marker([place.lat, place.lng], {
-            icon: createCategoryIcon(place.category)
-          });
-
-          marker.on("click", () => {
-            selectEl.value = key;
-            showPlaceInfo(place, false);
-          });
-
-          marker.addTo(markerLayer);
-          placeByIndex.set(key, place);
-
-          const opt = document.createElement("option");
-          opt.value = key;
-          opt.textContent = `[${place.category}] ${place.name}`;
-          selectEl.appendChild(opt);
-        });
-      }
-
-      categories.forEach((cat) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `filter-btn${cat === activeCategory ? " active" : ""}`;
-
-        if (cat !== "전체" && safeStyles[cat]) {
-          const dot = document.createElement("span");
-          dot.className = "filter-dot";
-          dot.style.background = safeStyles[cat].color;
-          btn.appendChild(dot);
-
-          const label = document.createElement("span");
-          label.textContent = `${cat} (${safeStyles[cat].badge})`;
-          btn.appendChild(label);
-        } else {
-          btn.textContent = cat;
-        }
-
-        btn.addEventListener("click", () => {
-          activeCategory = cat;
-          document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          renderPlaces();
-        });
-        filterContainer.appendChild(btn);
+      btn.addEventListener("click", () => {
+        activeCategory = cat;
+        document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderList();
       });
+      filterContainer.appendChild(btn);
+    });
 
-      searchInput.addEventListener("input", renderPlaces);
-
-      selectEl.addEventListener("change", () => {
-        if (!selectEl.value) {
-          hidePlaceInfo();
-          return;
-        }
-        const place = placeByIndex.get(selectEl.value);
-        if (place) {
-          showPlaceInfo(place, true);
-        }
-      });
-
-      renderPlaces();
-    }
+    searchInput.addEventListener("input", renderList);
+    renderList();
   </script>
 </body>
 </html>
