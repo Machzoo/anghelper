@@ -12,7 +12,6 @@
       --muted: #6b7280;
       --primary: #2563eb;
       --border: #e5e7eb;
-      --accent-bg: #eff6ff;
     }
     * { box-sizing: border-box; }
     body {
@@ -69,46 +68,48 @@
       margin: 0 auto;
       padding: 24px 16px 60px;
     }
-    .hero {
+    section.panel {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 28px 24px;
     }
-    .hero h1 {
-      margin: 0 0 8px;
-      font-size: 1.55rem;
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.5rem;
     }
-    .hero p {
-      margin: 0 0 20px;
+    .subtitle {
+      margin: 0 0 24px;
       color: var(--muted);
       font-size: 0.95rem;
     }
-    .quick-menu {
+    .menu-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 16px;
     }
     .menu-card {
       display: block;
       text-decoration: none;
       color: var(--text);
+      background: #fff;
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      background: #fafafa;
+      border-radius: 14px;
+      padding: 20px;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
     }
     .menu-card:hover {
       border-color: var(--primary);
-      background: var(--accent-bg);
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.08);
+      transform: translateY(-1px);
     }
-    .menu-card strong {
-      display: block;
-      font-size: 1.02rem;
-      margin-bottom: 4px;
+    .menu-title {
+      font-size: 1.08rem;
+      font-weight: 800;
+      margin-bottom: 6px;
     }
-    .menu-card span {
-      font-size: 0.86rem;
+    .menu-desc {
+      font-size: 0.9rem;
       color: var(--muted);
     }
   </style>
@@ -120,23 +121,31 @@
       <nav>
         <a href="index.html" class="active">메인</a>
         <a href="calculator.html">환율 계산기</a>
-        <a href="map.html">지도</a>
+        <a href="map.html">좌표 리스트</a>
+        <a href="partners.html">앙필 제휴</a>
       </nav>
     </div>
   </header>
 
   <main>
-    <section class="hero">
+    <section class="panel">
       <h1>메인 페이지</h1>
-      <p>원하는 항목을 선택하면 해당 페이지로 이동합니다.</p>
-      <div class="quick-menu">
+      <p class="subtitle">원하는 항목을 선택하면 해당 페이지로 이동합니다.</p>
+
+      <div class="menu-grid">
         <a href="calculator.html" class="menu-card">
-          <strong>1. 환율 계산기</strong>
-          <span>할머니 예상환전 vs 트래블로그 만 페소 기준 비교</span>
+          <div class="menu-title">1. 환율 계산기</div>
+          <div class="menu-desc">할머니 예상환전 vs 트래블로그 만 페소 기준 비교</div>
         </a>
+
         <a href="map.html" class="menu-card">
-          <strong>2. 지도</strong>
-          <span>주요 위치 핀 확인 및 이동</span>
+          <div class="menu-title">2. 좌표 리스트</div>
+          <div class="menu-desc">주요 위치 핀 확인 및 이동</div>
+        </a>
+
+        <a href="partners.html" class="menu-card">
+          <div class="menu-title">3. 앙필 제휴</div>
+          <div class="menu-desc">앙필 제휴 업체 위치 핀 확인 및 혜택 안내</div>
         </a>
       </div>
     </section>
