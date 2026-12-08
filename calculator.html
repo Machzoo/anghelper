@@ -75,6 +75,11 @@
       padding: 24px;
     }
     .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
       margin-bottom: 18px;
       border-bottom: 1px solid var(--border);
       padding-bottom: 12px;
@@ -87,6 +92,33 @@
       margin: 0;
       font-size: 0.9rem;
       color: var(--muted);
+    }
+    .rate-status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: #f9fafb;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      font-size: 0.88rem;
+      color: #374151;
+    }
+    .refresh-btn {
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .refresh-btn:hover {
+      background: #f3f4f6;
     }
     .calc-grid {
       display: grid;
@@ -157,8 +189,15 @@
   <main>
     <section class="panel">
       <div class="section-header">
-        <h1>환율 계산기</h1>
-        <p class="section-desc">할머니 예상환전 vs 트래블로그 만 페소 기준 비교</p>
+        <div>
+          <h1>환율 계산기</h1>
+          <p class="section-desc">할머니 예상환전 vs 트래블로그 만 페소 기준 비교</p>
+        </div>
+      </div>
+
+      <div class="rate-status-bar">
+        <span id="rateStatus">실시간 PHP→KRW 환율 불러오는 중...</span>
+        <button type="button" class="refresh-btn" id="refreshRateBtn">환율 새로고침</button>
       </div>
 
       <div class="calc-grid">
@@ -168,11 +207,11 @@
         </div>
         <div class="field">
           <label for="halRate">할머니 환율 (1 PHP = 원)</label>
-          <input type="number" id="halRate" value="25.0" min="0" step="0.1" />
+          <input type="number" id="halRate" value="25.0" min="0" step="0.01" />
         </div>
         <div class="field">
           <label for="travelRate">트래블로그 환율 (1 PHP = 원)</label>
-          <input type="number" id="travelRate" value="24.5" min="0" step="0.1" />
+          <input type="number" id="travelRate" value="24.5" min="0" step="0.01" />
         </div>
       </div>
 
@@ -202,6 +241,8 @@
     const pesoInput = document.getElementById("pesoAmount");
     const halRateInput = document.getElementById("halRate");
     const travelRateInput = document.getElementById("travelRate");
+    const rateStatusEl = document.getElementById("rateStatus");
+    const refreshBtn = document.getElementById("refreshRateBtn");
 
     const halTotalEl = document.getElementById("halTotal");
     const halPer10kEl = document.getElementById("halPer10k");
@@ -239,11 +280,41 @@
       }
     }
 
+    async function fetchLivePhpToKrw() {
+      rateStatusEl.textContent = "실시간 PHP→KRW 환율 불러오는 중...";
+      try {
+        const res = await fetch("https://open.er-api.com/v6/latest/PHP");
+        if (!res.ok) throw new Error("API 응답 오류");
+        const data = await res.json();
+        const krwRate = data?.rates?.KRW;
+        if (!krwRate || typeof krwRate !== "number") {
+          throw new Error("KRW 환율 데이터 없음");
+        }
+
+        const baseRate = Number(krwRate.toFixed(2));
+        // 기본 반영: 트래블로그는 기준 환율에 가깝게, 할머니 환전은 여유분 반영 (원하시는 공식이 있으면 말씀해 주세요)
+        travelRateInput.value = baseRate.toFixed(2);
+        halRateInput.value = (baseRate + 0.5).toFixed(2);
+
+        const updatedAt = data.time_last_update_utc
+          ? new Date(data.time_last_update_utc).toLocaleString("ko-KR")
+          : "방금 전";
+        rateStatusEl.textContent = `기준 환율(1 PHP): ${krwRate.toFixed(2)}원 (업데이트: ${updatedAt})`;
+        updateCalc();
+      } catch (err) {
+        rateStatusEl.textContent = "실시간 환율 조회 실패 — 현재 입력된 환율로 계산 중입니다.";
+        updateCalc();
+      }
+    }
+
     [pesoInput, halRateInput, travelRateInput].forEach((el) => {
       el.addEventListener("input", updateCalc);
     });
 
+    refreshBtn.addEventListener("click", fetchLivePhpToKrw);
+
     updateCalc();
+    fetchLivePhpToKrw();
   </script>
 </body>
 </html>
