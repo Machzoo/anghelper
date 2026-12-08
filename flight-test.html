@@ -279,8 +279,8 @@
         </span>`
     };
 
-// 아까 말씀하신 시점 기준 2시간 전 이륙 시각으로 고정
-const DEFAULT_TEST_TAKEOFF_ISO = "2026-12-08T10:30:00.000Z";
+// 실제 이륙 시각: 홍콩 17:40 (UTC+8) = UTC 09:40 = 한국 시각 18:40
+const DEFAULT_TEST_TAKEOFF_ISO = "2026-12-08T09:40:00.000Z";
 
     const WATCHLIST = [
       {
@@ -376,14 +376,14 @@ const DEFAULT_TEST_TAKEOFF_ISO = "2026-12-08T10:30:00.000Z";
       },
       {
         code: "MGE881",
-        aliases: ["MGE881"],
-        airline: "테스트 항공사",
+        aliases: ["MGE881", "P9881"],
+        airline: "아시아 퍼시픽 항공",
         logoKey: "testflight",
-        takeoffTime: "테스트 노선 (HKG→GUM)",
+        takeoffTime: "실제 이륙 18:40 (KST)",
         origin: "홍콩 (HKG)",
         originCode: "HKG",
         destCode: "GUM",
-        durationMinutes: 275,
+        durationMinutes: 255,
         manualTakeoffIso: DEFAULT_TEST_TAKEOFF_ISO,
         regionGroup: "test",
         destination: "괌 (GUM)",
