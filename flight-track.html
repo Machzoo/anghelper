@@ -6,7 +6,7 @@
   <title>관심 편명 비행 상태 및 항적 조회</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="watchlist.js"></script>
+  <script src="js/watchlist.js"></script>
   <style>
     :root {
       --bg: #f4f6fb;
@@ -493,23 +493,23 @@
     const AIRLINE_MARKS = {
       jejuair: `
         <span class="airline-emblem">
-          <img src="jeju.jpg" alt="제주항공" loading="lazy" />
+          <img src="jpg/jeju.jpg" alt="제주항공" loading="lazy" />
         </span>`,
       jinair: `
         <span class="airline-emblem">
-          <img src="jin.jpg" alt="진에어" loading="lazy" />
+          <img src="jpg/jin.jpg" alt="진에어" loading="lazy" />
         </span>`,
       koreanair: `
         <span class="airline-emblem">
-          <img src="korean.jpg" alt="대한항공" loading="lazy" />
+          <img src="jpg/korean.jpg" alt="대한항공" loading="lazy" />
         </span>`,
       asiana: `
         <span class="airline-emblem">
-          <img src="asiana.jpg" alt="아시아나항공" loading="lazy" />
+          <img src="jpg/asiana.jpg" alt="아시아나항공" loading="lazy" />
         </span>`,
       aerok: `
         <span class="airline-emblem">
-          <img src="aerok.jpg" alt="에어로케이" loading="lazy" />
+          <img src="jpg/aerok.jpg" alt="에어로케이" loading="lazy" />
         </span>`
     };
 
@@ -730,16 +730,20 @@
           map.setView(activePos, 7);
         }
 
-        let screenAngleDeg = 0;
-        if (start && end) {
-          const nextRatio = est.hasSchedule ? Math.min(1, est.progress + 0.03) : 0.6;
+        let headingDeg = 0;
+        if (isLiveOverride && typeof st.heading === "number" && Number.isFinite(st.heading)) {
+          headingDeg = st.heading;
+        } else if (start && end) {
+          const nextRatio = est.hasSchedule ? Math.min(1, est.progress + 0.04) : 0.75;
           const nextPt = interpolateGreatCircle(start, end, nextRatio);
           const p1 = map.latLngToLayerPoint(L.latLng(activePos[0], activePos[1]));
           const p2 = map.latLngToLayerPoint(L.latLng(nextPt[0], nextPt[1]));
-          screenAngleDeg = (Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI;
+          const dx = p2.x - p1.x;
+          const dy = p2.y - p1.y;
+          if (Math.hypot(dx, dy) > 0.5) {
+            headingDeg = (Math.atan2(dx, -dy) * 180) / Math.PI;
+          }
         }
-
-        const PLANE_SVG_OFFSET = 90;
 
         const planeIcon = L.divIcon({
           className: "",
@@ -750,7 +754,7 @@
               display: flex;
               align-items: center;
               justify-content: center;
-              transform: rotate(${screenAngleDeg + PLANE_SVG_OFFSET}deg);
+              transform: rotate(${headingDeg}deg);
               transform-origin: center center;
               filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
             ">
