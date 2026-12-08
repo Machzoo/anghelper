@@ -115,8 +115,8 @@ const partnerPlaces = [
   {
     category: "마사지 / 미용",
     name: "🏆홍콩 마사지",
-    lat: 15.1612155,
-    lng: 120.5520113,
+    lat: 15.15845830300686,
+    lng: 120.55788933955986,
     desc: "회원 혜택\n앙필 회원 특가\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=19&sca=%EB%A7%88%EC%82%AC%EC%A7%80"
   },
   {
@@ -143,8 +143,8 @@ const partnerPlaces = [
     {
     category: "마사지 / 미용",
     name: "🏆정 마사지",
-    lat: 15.1628469,
-    lng: 120.5554624,
+    lat: 15.161153,
+    lng: 120.552146,
     desc: "회원 혜택\n앙필 회원 특가\n\n상세 정보\nhttps://angphil-ph.com/bbs/board.php?bo_table=ta_partners&wr_id=702"
   },
   {
