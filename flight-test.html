@@ -79,15 +79,9 @@
     table.flight-table tbody tr.group-start td {
       border-top: 3px solid var(--group-divider);
     }
-    .col-flight {
-      width: 17%;
-    }
-    .col-half {
-      width: 31.5%;
-    }
-    .col-map {
-      width: 20%;
-    }
+    .col-flight { width: 17%; }
+    .col-half { width: 31.5%; }
+    .col-map { width: 20%; }
     .flight-code {
       display: inline-block;
       padding: 4px 10px;
@@ -149,13 +143,8 @@
       cursor: pointer;
       white-space: nowrap;
     }
-    .show-map-btn:hover {
-      background: var(--primary-hover);
-    }
-    .show-map-btn:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
-    }
+    .show-map-btn:hover { background: var(--primary-hover); }
+    .show-map-btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .status-badge {
       display: inline-block;
       padding: 5px 11px;
@@ -183,9 +172,7 @@
       margin-bottom: 12px;
       font-size: 0.88rem;
     }
-    .info-box.visible {
-      display: block;
-    }
+    .info-box.visible { display: block; }
     .diag-box {
       border: 1px solid #e2e8f0;
       border-radius: 12px;
@@ -213,7 +200,7 @@
     <section class="panel">
       <h1>관심 편명 비행 상태 및 항적 조회</h1>
       <p class="desc">
-        이륙 중일 때만 <strong>Show Map</strong> 버튼이 나타나며, 이륙 전에는 <strong>이륙 전</strong>, 착륙 후에는 <strong>착륙</strong>으로 표시됩니다.
+        이륙 중일 때만 <strong>Show Map</strong> 버튼이 나타나며, 실제 이륙 시각(ATD)과 예상 비행시간 기준 예상 도착 시각(ETA) 및 진행률로 경로 위 위치를 표시합니다.
       </p>
 
       <div class="table-wrap">
@@ -240,6 +227,15 @@
   </main>
 
   <script>
+    const AIRPORTS = {
+      ICN: { lat: 37.4602, lon: 126.4407, name: "인천" },
+      CJJ: { lat: 36.7166, lon: 127.4991, name: "청주" },
+      PUS: { lat: 35.1795, lon: 128.9382, name: "부산" },
+      CRK: { lat: 15.1859, lon: 120.5600, name: "클라크" },
+      MNL: { lat: 14.5086, lon: 121.0194, name: "마닐라" },
+      HKG: { lat: 22.3080, lon: 113.9185, name: "홍콩" }
+    };
+
     const AIRLINE_MARKS = {
       jejuair: `
         <span class="airline-emblem" style="background:#fff7ed;">
@@ -291,6 +287,9 @@
         logoKey: "jejuair",
         takeoffTime: "이륙 08:45",
         origin: "서울 / 인천 (ICN)",
+        originCode: "ICN",
+        destCode: "CRK",
+        durationMinutes: 230,
         regionGroup: "seoul",
         destination: "클라크 (CRK)"
       },
@@ -301,6 +300,9 @@
         logoKey: "jejuair",
         takeoffTime: "이륙 09:40",
         origin: "서울 / 인천 (ICN)",
+        originCode: "ICN",
+        destCode: "CRK",
+        durationMinutes: 230,
         regionGroup: "seoul",
         destination: "클라크 (CRK)"
       },
@@ -311,6 +313,9 @@
         logoKey: "jinair",
         takeoffTime: "이륙 21:35",
         origin: "서울 / 인천 (ICN)",
+        originCode: "ICN",
+        destCode: "CRK",
+        durationMinutes: 225,
         regionGroup: "seoul",
         destination: "클라크 (CRK)"
       },
@@ -321,6 +326,9 @@
         logoKey: "koreanair",
         takeoffTime: "이륙 시간 확인",
         origin: "서울 / 인천 (ICN)",
+        originCode: "ICN",
+        destCode: "CRK",
+        durationMinutes: 230,
         regionGroup: "seoul",
         destination: "클라크 (CRK)"
       },
@@ -331,6 +339,9 @@
         logoKey: "asiana",
         takeoffTime: "이륙 22:05",
         origin: "서울 / 인천 (ICN)",
+        originCode: "ICN",
+        destCode: "CRK",
+        durationMinutes: 230,
         regionGroup: "seoul",
         destination: "클라크 (CRK)"
       },
@@ -341,6 +352,9 @@
         logoKey: "aerok",
         takeoffTime: "이륙 22:00",
         origin: "청주 (CJJ)",
+        originCode: "CJJ",
+        destCode: "CRK",
+        durationMinutes: 220,
         regionGroup: "cheongju",
         destination: "클라크 (CRK)"
       },
@@ -351,6 +365,9 @@
         logoKey: "jinair",
         takeoffTime: "이륙 22:05",
         origin: "부산 (PUS)",
+        originCode: "PUS",
+        destCode: "CRK",
+        durationMinutes: 215,
         regionGroup: "busan",
         destination: "클라크 (CRK)"
       },
@@ -359,10 +376,14 @@
         aliases: ["MGE881"],
         airline: "테스트 항공사",
         logoKey: "testflight",
-        takeoffTime: "테스트 편명",
-        origin: "테스트 출발지",
+        takeoffTime: "테스트 노선 (MNL→HKG)",
+        origin: "마닐라 (MNL)",
+        originCode: "MNL",
+        destCode: "HKG",
+        durationMinutes: 135,
+        manualTakeoffIso: "",
         regionGroup: "test",
-        destination: "테스트 도착지",
+        destination: "홍콩 (HKG)",
         isTest: true
       }
     ];
@@ -395,6 +416,89 @@
     function setInfo(html) {
       infoBox.innerHTML = html;
       infoBox.classList.add("visible");
+    }
+
+    function toRad(deg) {
+      return (deg * Math.PI) / 180;
+    }
+
+    function toDeg(rad) {
+      return (rad * 180) / Math.PI;
+    }
+
+    function interpolateGreatCircle(start, end, t) {
+      const lat1 = toRad(start.lat);
+      const lon1 = toRad(start.lon);
+      const lat2 = toRad(end.lat);
+      const lon2 = toRad(end.lon);
+
+      const dLat = lat2 - lat1;
+      const dLon = lon2 - lon1;
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+      const delta = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+      if (delta === 0) return [start.lat, start.lon];
+
+      const A = Math.sin((1 - t) * delta) / Math.sin(delta);
+      const B = Math.sin(t * delta) / Math.sin(delta);
+
+      const x = A * Math.cos(lat1) * Math.cos(lon1) + B * Math.cos(lat2) * Math.cos(lon2);
+      const y = A * Math.cos(lat1) * Math.sin(lon1) + B * Math.cos(lat2) * Math.sin(lon2);
+      const z = A * Math.sin(lat1) + B * Math.sin(lat2);
+
+      return [
+        toDeg(Math.atan2(z, Math.sqrt(x * x + y * y))),
+        toDeg(Math.atan2(y, x))
+      ];
+    }
+
+    function getBearingDeg(from, to) {
+      const lat1 = toRad(from[0]);
+      const lon1 = toRad(from[1]);
+      const lat2 = toRad(to[0]);
+      const lon2 = toRad(to[1]);
+      const dLon = lon2 - lon1;
+      const y = Math.sin(dLon) * Math.cos(lat2);
+      const x =
+        Math.cos(lat1) * Math.sin(lat2) -
+        Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function computeEstimatedFlight(item, record, nowMs = Date.now()) {
+      const manualMs = item.manualTakeoffIso ? Date.parse(item.manualTakeoffIso) : NaN;
+      const takeoffMs = Number.isFinite(manualMs) ? manualMs : record?.actualTakeoffAt;
+      const durationMs = (item.durationMinutes || 220) * 60 * 1000;
+
+      if (!takeoffMs) {
+        return {
+          hasSchedule: false,
+          takeoffMs: null,
+          etaMs: null,
+          progress: null
+        };
+      }
+
+      const etaMs = takeoffMs + durationMs;
+      const rawProgress = (nowMs - takeoffMs) / (etaMs - takeoffMs);
+      const clampedProgress = Math.max(0.05, Math.min(0.95, rawProgress));
+
+      return {
+        hasSchedule: true,
+        takeoffMs,
+        etaMs,
+        progress: clampedProgress
+      };
+    }
+
+    function formatClock(ms) {
+      if (!ms) return "-";
+      return new Date(ms).toLocaleTimeString("ko-KR", {
+        hour: "2-digit",
+        minute: "2-digit"
+      });
     }
 
     function mergeCoords(existingCoords, newCoords) {
@@ -437,9 +541,13 @@
       return await res.json();
     }
 
-    function getFlightPhase(record) {
+    function getFlightPhase(item, record) {
       const st = record?.statusInfo;
       if (st && st.isAirborne) return "airborne";
+      const est = computeEstimatedFlight(item, record);
+      if (est.hasSchedule && Date.now() < est.etaMs + 15 * 60 * 1000) {
+        return "airborne";
+      }
       const hasHistory = Boolean(record?.hasEverAirborne) || (Array.isArray(record?.coords) && record.coords.length > 0);
       return hasHistory ? "landed" : "before";
     }
@@ -449,7 +557,7 @@
       if (!td) return;
 
       const record = flightStore[item.code] || {};
-      const phase = getFlightPhase(record);
+      const phase = getFlightPhase(item, record);
 
       if (phase === "airborne") {
         td.innerHTML = `<button type="button" class="show-map-btn">Show Map</button>`;
@@ -466,45 +574,105 @@
       trackLayer.clearLayers();
       const coords = record.coords || [];
       const st = record.statusInfo;
-      const phase = getFlightPhase(record);
+      const phase = getFlightPhase(item, record);
       const phaseText = phase === "airborne" ? "비행 중" : (phase === "landed" ? "착륙" : "이륙 전");
+      const start = AIRPORTS[item.originCode];
+      const end = AIRPORTS[item.destCode];
+      const est = computeEstimatedFlight(item, record);
+
+      let routeBounds = null;
+
+      if (start && end) {
+        const routePoints = [];
+        const steps = 60;
+        for (let i = 0; i <= steps; i++) {
+          routePoints.push(interpolateGreatCircle(start, end, i / steps));
+        }
+        const routeLine = L.polyline(routePoints, {
+          color: "#16a34a",
+          weight: 3.5,
+          opacity: 0.85
+        }).addTo(trackLayer);
+        routeBounds = routeLine.getBounds();
+
+        L.circleMarker([start.lat, start.lon], {
+          radius: 5,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: "#0f766e",
+          fillOpacity: 1
+        }).bindTooltip(`${item.originCode}`).addTo(trackLayer);
+
+        L.circleMarker([end.lat, end.lon], {
+          radius: 5,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: "#1d4ed8",
+          fillOpacity: 1
+        }).bindTooltip(`${item.destCode}`).addTo(trackLayer);
+      }
 
       if (coords.length > 0) {
-        const polyline = L.polyline(coords, {
+        const trackLine = L.polyline(coords, {
           color: "#2563eb",
           weight: 4,
           opacity: 0.9
         }).addTo(trackLayer);
-        map.fitBounds(polyline.getBounds(), { padding: [30, 30] });
+        routeBounds = routeBounds ? routeBounds.extend(trackLine.getBounds()) : trackLine.getBounds();
       }
 
-      if (st && typeof st.lat === "number" && typeof st.lon === "number") {
-        L.circleMarker([st.lat, st.lon], {
-          radius: 7,
-          color: "#ffffff",
-          weight: 2,
-          fillColor: st.isAirborne ? "#dc2626" : "#6b7280",
-          fillOpacity: 1
-        })
+      const hasLiveCoord = st && typeof st.lat === "number" && typeof st.lon === "number";
+      const estimatedPos = (start && end && est.hasSchedule)
+        ? interpolateGreatCircle(start, end, est.progress)
+        : null;
+
+      const activePos = hasLiveCoord ? [st.lat, st.lon] : estimatedPos;
+      const isEstimatedPos = !hasLiveCoord && Boolean(estimatedPos);
+
+      if (activePos) {
+        let bearing = 45;
+        if (start && end) {
+          const nextRatio = est.hasSchedule ? Math.min(1, est.progress + 0.03) : 0.6;
+          const nextPt = interpolateGreatCircle(start, end, nextRatio);
+          bearing = getBearingDeg(activePos, nextPt);
+        }
+
+        const planeIcon = L.divIcon({
+          className: "",
+          html: `<div style="transform: rotate(${bearing - 45}deg); font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.35));">✈</div>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12]
+        });
+
+        L.marker(activePos, { icon: planeIcon })
           .bindTooltip(`${item.code} (${item.airline})`)
           .addTo(trackLayer);
 
-        if (coords.length === 0) {
-          map.setView([st.lat, st.lon], 8);
+        if (routeBounds) {
+          map.fitBounds(routeBounds, { padding: [30, 30] });
+        } else {
+          map.setView(activePos, 7);
         }
 
-        const altText = typeof st.altMeters === "number" ? `${Math.round(st.altMeters).toLocaleString()} m` : "-";
-        const speedText = typeof st.speedKmh === "number" ? `${Math.round(st.speedKmh).toLocaleString()} km/h` : "-";
+        const altText = typeof st?.altMeters === "number" ? `${Math.round(st.altMeters).toLocaleString()} m` : "추정";
+        const speedText = typeof st?.speedKmh === "number" ? `${Math.round(st.speedKmh).toLocaleString()} km/h` : "추정";
+        const progressPct = est.hasSchedule ? `${Math.round(est.progress * 100)}%` : "-";
+        const posLabel = isEstimatedPos ? `추정 위치 (진행률 ${progressPct})` : "실시간 ADS-B 위치";
 
         setInfo(
-          `<strong>${item.code} (${item.airline}): ${phaseText}</strong><br>` +
-          `<strong>좌표:</strong> ${st.lat.toFixed(4)}, ${st.lon.toFixed(4)} &nbsp;|&nbsp; ` +
+          `<strong>${item.code} (${item.airline}): ${phaseText}</strong> &nbsp;|&nbsp; <strong>${posLabel}</strong><br>` +
+          `<strong>좌표:</strong> ${activePos[0].toFixed(4)}, ${activePos[1].toFixed(4)} &nbsp;|&nbsp; ` +
           `<strong>고도:</strong> ${altText} &nbsp;|&nbsp; ` +
-          `<strong>속도:</strong> ${speedText} &nbsp;|&nbsp; ` +
+          `<strong>속도:</strong> ${speedText}<br>` +
+          `<strong>실제/기준 이륙:</strong> ${formatClock(est.takeoffMs)} &nbsp;|&nbsp; ` +
+          `<strong>예상 도착(ETA):</strong> ${formatClock(est.etaMs)} &nbsp;|&nbsp; ` +
           `<strong>누적 항적 포인트:</strong> ${coords.length}개<br>` +
           `<span style="color:#6b7280;">${summaryMessage}</span>`
         );
       } else {
+        if (routeBounds) {
+          map.fitBounds(routeBounds, { padding: [30, 30] });
+        }
         setInfo(
           `<strong>${item.code} (${item.airline}): ${phaseText}</strong><br>` +
           `<span style="color:#6b7280;">${summaryMessage}</span>`
@@ -517,6 +685,7 @@
       const prev = flightStore[item.code] || {
         icao24: "",
         statusInfo: null,
+        actualTakeoffAt: null,
         coords: [],
         hasEverAirborne: false,
         stateCheckedAt: 0,
@@ -536,11 +705,15 @@
         statusInfo = { ...prev.statusInfo, isAirborne: false };
       }
 
+      const nowAirborne = Boolean(statusInfo?.isAirborne);
+      const actualTakeoffAt = prev.actualTakeoffAt || (nowAirborne ? Date.now() : null);
+
       const nextRecord = {
         ...prev,
         icao24: (statusInfo?.icao24 || prev.icao24 || "").toLowerCase(),
         statusInfo,
-        hasEverAirborne: Boolean(prev.hasEverAirborne || statusInfo?.isAirborne),
+        actualTakeoffAt,
+        hasEverAirborne: Boolean(prev.hasEverAirborne || nowAirborne),
         stateCheckedAt: Date.now()
       };
 
@@ -555,7 +728,7 @@
 
       try {
         const rec = await refreshSingleFlightStatus(item, true);
-        const phase = getFlightPhase(rec);
+        const phase = getFlightPhase(item, rec);
 
         if (phase !== "airborne") {
           renderResult(
@@ -567,26 +740,24 @@
         }
 
         const now = Date.now();
-        if (!rec.icao24) {
-          renderResult(item, rec, "비행 중이나 기체 식별 정보를 찾지 못해 항적을 조회하지 못했습니다.");
-          return;
-        }
-
-        if (!rec.trackFetchedAt || (now - rec.trackFetchedAt) >= TRACK_CACHE_MS) {
+        if (rec.icao24 && (!rec.trackFetchedAt || (now - rec.trackFetchedAt) >= TRACK_CACHE_MS)) {
           btn.textContent = "항적 조회 중...";
-          setInfo(`<strong>${item.code}</strong> 비행 중 — 항적 불러오는 중...`);
-          const trackData = await fetchOpenSkyTrack(rec.icao24);
-          const pathList = Array.isArray(trackData.path) ? trackData.path : [];
-          const newCoords = pathList
-            .map((pt) => [pt[1], pt[2]])
-            .filter(([lat, lon]) => typeof lat === "number" && typeof lon === "number");
+          try {
+            const trackData = await fetchOpenSkyTrack(rec.icao24);
+            const pathList = Array.isArray(trackData.path) ? trackData.path : [];
+            const newCoords = pathList
+              .map((pt) => [pt[1], pt[2]])
+              .filter(([lat, lon]) => typeof lat === "number" && typeof lon === "number");
 
-          rec.coords = mergeCoords(rec.coords || [], newCoords);
-          rec.trackFetchedAt = Date.now();
-          flightStore[item.code] = rec;
+            rec.coords = mergeCoords(rec.coords || [], newCoords);
+            rec.trackFetchedAt = Date.now();
+            flightStore[item.code] = rec;
+          } catch (trackErr) {
+            logDiag(`항적 조회 생략(${item.code}): ${trackErr.message}`);
+          }
         }
 
-        renderResult(item, rec, "비행 중 항적을 표시하고 있습니다.");
+        renderResult(item, rec, "경로 및 예상 비행 위치를 표시하고 있습니다.");
       } catch (err) {
         logDiag(`Show Map 오류(${item.code}): ${err.message}`);
         setInfo(
