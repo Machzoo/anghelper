@@ -169,23 +169,10 @@
       border-radius: 12px;
       padding: 12px 14px;
       background: #f8fbff;
-      margin-bottom: 12px;
+      margin-bottom: 14px;
       font-size: 0.88rem;
     }
     .info-box.visible { display: block; }
-    .diag-box {
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      padding: 10px 14px;
-      background: #0f172a;
-      color: #e2e8f0;
-      margin-bottom: 14px;
-      font-size: 0.78rem;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      max-height: 150px;
-      overflow-y: auto;
-      white-space: pre-wrap;
-    }
     #map {
       width: 100%;
       height: 480px;
@@ -221,7 +208,6 @@
       </div>
 
       <div class="info-box" id="flightInfoBox"></div>
-      <div class="diag-box" id="diagBox">[진단 로그 대기 중]</div>
       <div id="map"></div>
     </section>
   </main>
@@ -394,18 +380,9 @@
     const STATE_POLL_MS = 45 * 1000;
     const flightStore = {};
     const actionCells = {};
-    const diagLines = [];
 
     const tbody = document.getElementById("watchlistBody");
     const infoBox = document.getElementById("flightInfoBox");
-    const diagBox = document.getElementById("diagBox");
-
-    function logDiag(msg) {
-      const ts = new Date().toLocaleTimeString("ko-KR");
-      diagLines.unshift(`[${ts}] ${msg}`);
-      if (diagLines.length > 30) diagLines.pop();
-      diagBox.textContent = diagLines.join("\n");
-    }
 
     const map = L.map("map").setView([17.5, 129.0], 4);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -507,7 +484,7 @@
       }
       const json = await res.json();
       if (Array.isArray(json.errors) && json.errors.length > 0) {
-        logDiag(`${aliases.join("/")} 보조 피드 로그: ${json.errors.join(" | ")}`);
+        console.warn(`${aliases.join("/")} 보조 피드 로그:`, json.errors.join(" | "));
       }
       return json.statusInfo || null;
     }
@@ -615,7 +592,6 @@
           screenAngleDeg = (Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI;
         }
 
-        // SVG 비행기는 12시 방향(위쪽)이 기수이므로 화면 각도 기준 +90deg 보정
         const PLANE_SVG_OFFSET = 90;
 
         const planeIcon = L.divIcon({
@@ -695,7 +671,7 @@
       try {
         freshStatus = await checkAuxiliaryAdsb(item.aliases, prev.icao24 || "");
       } catch (err) {
-        logDiag(`${item.code} 보조 조회 생략: ${err.message}`);
+        console.warn(`${item.code} 보조 조회 생략:`, err.message);
       }
 
       const hasValidLiveCoord = Boolean(
@@ -751,7 +727,7 @@
             : "ADS-B 미수신 구간이므로 ATD + 비행시간 기반 ETA/진행률 추정 위치를 표시 중입니다."
         );
       } catch (err) {
-        logDiag(`Show Map 오류(${item.code}): ${err.message}`);
+        console.error(`Show Map 오류(${item.code}):`, err.message);
         setInfo(`지도 표시 중 오류가 발생했습니다: ${err.message}`);
       } finally {
         renderActionCell(item);
