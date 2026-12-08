@@ -619,9 +619,12 @@
           bearing = getBearingDeg(activePos, nextPt);
         }
 
+      // ✈ 아이콘의 폰트별 기본 각도 보정값 (화면 보면서 -135 ~ -45 사이로 미세 조정)
+        const ICON_ANGLE_OFFSET = -135;
+
         const planeIcon = L.divIcon({
           className: "",
-          html: `<div style="transform: rotate(${bearing - 45}deg); font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.35));">✈</div>`,
+          html: `<div style="transform: rotate(${bearing + ICON_ANGLE_OFFSET}deg); transform-origin: center center; font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.35));">✈</div>`,
           iconSize: [24, 24],
           iconAnchor: [12, 12]
         });
