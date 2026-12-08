@@ -201,7 +201,6 @@ export default async function handler(req, res) {
 
   const errors = [];
 
-  // 1) 이미 확보된 hex가 있으면 adsb.lol hex 엔드포인트로 먼저 확인
   if (hex) {
     const hexResult = await fetchFromAdsbLolByHex(hex);
     if (hexResult.error) errors.push(hexResult.error);
@@ -213,7 +212,6 @@ export default async function handler(req, res) {
     }
   }
 
-  // 2) 콜사인 별칭으로 adsb.lol 조회
   for (const alias of aliases) {
     const adsbResult = await fetchFromAdsbLolByCallsign(alias);
     if (adsbResult.error) errors.push(adsbResult.error);
@@ -225,7 +223,6 @@ export default async function handler(req, res) {
     }
   }
 
-  // 3) 백업으로 OpenSky 캐시 상태 조회
   const skyResult = await fetchFromOpenSky(aliases, hex);
   if (skyResult.error) errors.push(skyResult.error);
   if (skyResult.data) {
