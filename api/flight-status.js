@@ -37,44 +37,93 @@ function normalizeAircraft(ac, source) {
   };
 }
 
-async function fetchOneCallsign(callsign) {
-  const clean = encodeURIComponent(callsign.replace(/\s+/g, "").toUpperCase());
-  const endpoints = [
-    { name: "adsb.lol", url: `https://api.adsb.lol/v2/callsign/${clean}` },
-    { name: "airplanes.live", url: `https://api.airplanes.live/v2/callsign/${clean}` }
-  ];
+function normalizeOpenSkyState(stateRow) {
+  if (!Array.isArray(stateRow) || stateRow.length < 10) return null;
+  const hex = String(stateRow[0] || "").trim().toLowerCase();
+  const callsign = String(stateRow[1] || "").replace(/\s+/g, "").toUpperCase();
+  const lon = typeof stateRow[5] === "number" ? stateRow[5] : null;
+  const lat = typeof stateRow[6] === "number" ? stateRow[6] : null;
+  const baroAltM = typeof stateRow[7] === "number" ? stateRow[7] : null;
+  const onGround = Boolean(stateRow[8]);
+  const velMs = typeof stateRow[9] === "number" ? stateRow[9] : null;
 
-  const errors = [];
-  for (const ep of endpoints) {
-    try {
-      const res = await fetch(ep.url, {
-        headers: {
-          "Accept": "application/json",
-          "User-Agent": "anghelper-flight-tracker/1.0"
-        }
-      });
-      if (!res.ok) {
-        errors.push(`${ep.name}: HTTP ${res.status}`);
-        continue;
+  const altFeet = baroAltM !== null ? baroAltM / 0.3048 : null;
+  const speedKt = velMs !== null ? velMs * 1.94384 : null;
+
+  const isAirborne =
+    !onGround &&
+    lat !== null &&
+    lon !== null &&
+    ((speedKt !== null && speedKt > 35) || (altFeet !== null && altFeet > 300));
+
+  return {
+    source: "opensky",
+    icao24: hex,
+    callsign,
+    lat,
+    lon,
+    altMeters: baroAltM,
+    speedKmh: velMs !== null ? velMs * 3.6 : null,
+    altFeet,
+    speedKt,
+    isAirborne,
+    rawGround: onGround
+  };
+}
+
+async function fetchFromAdsbLol(callsign) {
+  const clean = encodeURIComponent(callsign.replace(/\s+/g, "").toUpperCase());
+  const url = `https://api.adsb.lol/v2/callsign/${clean}`;
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "Accept": "application/json",
+        "User-Agent": "anghelper-flight-tracker/1.0"
       }
-      const json = await res.json();
-      const list = Array.isArray(json.ac) ? json.ac : [];
-      if (list.length > 0) {
-        const exact = list.find(
-          (a) => String(a.flight || "").replace(/\s+/g, "").toUpperCase() === clean
-        );
-        const parsed = normalizeAircraft(exact || list[0], ep.name);
-        if (parsed) {
-          return { data: parsed, errors };
-        }
-      } else {
-        errors.push(`${ep.name}: ac[] empty`);
-      }
-    } catch (err) {
-      errors.push(`${ep.name}: ${err.message}`);
+    });
+    if (!res.ok) {
+      return { data: null, error: `adsb.lol: HTTP ${res.status}` };
     }
+    const json = await res.json();
+    const list = Array.isArray(json.ac) ? json.ac : [];
+    if (list.length === 0) {
+      return { data: null, error: "adsb.lol: ac[] empty" };
+    }
+    const target = callsign.replace(/\s+/g, "").toUpperCase();
+    const exact = list.find(
+      (a) => String(a.flight || "").replace(/\s+/g, "").toUpperCase() === target
+    );
+    return { data: normalizeAircraft(exact || list[0], "adsb.lol"), error: null };
+  } catch (err) {
+    return { data: null, error: `adsb.lol: ${err.message}` };
   }
-  return { data: null, errors };
+}
+
+async function fetchFromOpenSky(callsign) {
+  const target = callsign.replace(/\s+/g, "").toUpperCase();
+  const url = "https://opensky-network.org/api/states/all";
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "Accept": "application/json",
+        "User-Agent": "anghelper-flight-tracker/1.0"
+      }
+    });
+    if (!res.ok) {
+      return { data: null, error: `opensky: HTTP ${res.status}` };
+    }
+    const json = await res.json();
+    const states = Array.isArray(json.states) ? json.states : [];
+    const matched = states.find(
+      (row) => String(row[1] || "").replace(/\s+/g, "").toUpperCase() === target
+    );
+    if (!matched) {
+      return { data: null, error: "opensky: not found" };
+    }
+    return { data: normalizeOpenSkyState(matched), error: null };
+  } catch (err) {
+    return { data: null, error: `opensky: ${err.message}` };
+  }
 }
 
 export default async function handler(req, res) {
@@ -95,19 +144,31 @@ export default async function handler(req, res) {
     return res.status(200).json({ ...cached.payload, cached: true });
   }
 
-  const allErrors = [];
+  const errors = [];
   for (const alias of aliases) {
-    const { data, errors } = await fetchOneCallsign(alias);
-    allErrors.push(...errors);
-    if (data) {
-      const payload = { statusInfo: data, errors: allErrors };
+    const adsbResult = await fetchFromAdsbLol(alias);
+    if (adsbResult.error) errors.push(adsbResult.error);
+    if (adsbResult.data) {
+      const payload = { statusInfo: adsbResult.data, errors };
       memoryCache.set(cacheKey, { savedAt: now, payload });
       res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=30");
       return res.status(200).json({ ...payload, cached: false });
     }
   }
 
-  const payload = { statusInfo: null, errors: allErrors };
+  // adsb.lol에서 못 찾은 경우 OpenSky states/all로 1회 백업 확인
+  for (const alias of aliases) {
+    const skyResult = await fetchFromOpenSky(alias);
+    if (skyResult.error) errors.push(skyResult.error);
+    if (skyResult.data) {
+      const payload = { statusInfo: skyResult.data, errors };
+      memoryCache.set(cacheKey, { savedAt: now, payload });
+      res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=30");
+      return res.status(200).json({ ...payload, cached: false });
+    }
+  }
+
+  const payload = { statusInfo: null, errors };
   memoryCache.set(cacheKey, { savedAt: now, payload });
   return res.status(200).json({ ...payload, cached: false });
 }
