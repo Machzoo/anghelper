@@ -159,10 +159,11 @@
 
     .section-header {
       display: flex;
-      align-items: baseline;
+      align-items: center;
       justify-content: space-between;
       gap: 12px;
-      margin-bottom: 18px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
       border-bottom: 1px solid var(--border);
       padding-bottom: 12px;
     }
@@ -172,8 +173,32 @@
       font-size: 1.25rem;
     }
 
-    .section-header small {
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-text {
+      font-size: 0.82rem;
       color: var(--muted);
+    }
+
+    .refresh-btn {
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: var(--text);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .refresh-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
     }
 
     /* 계산기 입력 그리드 */
@@ -207,6 +232,11 @@
     .field input:focus {
       outline: none;
       border-color: var(--primary);
+    }
+
+    .field input[readonly] {
+      background: #f3f4f6;
+      color: #374151;
     }
 
     /* 비교 결과 박스 */
@@ -287,7 +317,7 @@
 </head>
 <body>
 
-  <!-- 상단 메뉴 (항목 클릭 시 해당 섹션으로 이동) -->
+  <!-- 상단 메뉴 -->
   <header>
     <div class="nav-container">
       <a href="#home" class="brand">ANG HELPER</a>
@@ -320,20 +350,23 @@
     <section id="calculator" class="panel">
       <div class="section-header">
         <h2>환율 계산기</h2>
-        <small>10,000 페소 기준 비교</small>
+        <div class="header-actions">
+          <span class="status-text" id="rateStatus">환율 불러오는 중...</span>
+          <button type="button" class="refresh-btn" id="refreshRateBtn">환율 새로고침</button>
+        </div>
       </div>
 
       <div class="input-grid">
         <div class="field">
-          <label for="usdRate">달러환율 (KRW/USD)</label>
+          <label for="usdRate">달러환율 (매매기준율)</label>
           <input type="number" id="usdRate" step="0.01" value="1322.3" />
         </div>
         <div class="field">
-          <label for="prefRate">90프로우대 환율</label>
-          <input type="number" id="prefRate" step="0.01" value="1324.61" />
+          <label for="prefRate">90프로우대 (달러×1.00175)</label>
+          <input type="number" id="prefRate" step="0.01" value="1324.61" readonly />
         </div>
         <div class="field">
-          <label for="phpRate">페소환율 (KRW/PHP)</label>
+          <label for="phpRate">페소환율 (매매기준율)</label>
           <input type="number" id="phpRate" step="0.01" value="20.63" />
         </div>
         <div class="field">
@@ -356,7 +389,8 @@
       <div class="banner" id="diffBanner">계산 중...</div>
 
       <div class="formula-note">
-        * 기본 수식: 할머니환전 = (10,000 ÷ 할머니환율) × 90프로우대 / 트래블로그 = 10,000 × 페소환율.
+        * 자동 연동: 달러·페소 매매기준율(ExchangeRate-API 기준) 자동 조회 / 90프로우대 = 달러환율 × 1.00175<br>
+        * 계산식: 할머니환전 = (10,000 ÷ 할머니환율) × 90프로우대 / 트래블로그 = 10,000 × 페소환율
       </div>
     </section>
 
@@ -364,7 +398,7 @@
     <section id="map-section" class="panel">
       <div class="section-header">
         <h2>지도</h2>
-        <small>OpenStreetMap + Leaflet</small>
+        <span class="status-text">OpenStreetMap + Leaflet</span>
       </div>
 
       <div class="place-buttons" id="placeButtons"></div>
@@ -373,11 +407,11 @@
   </main>
 
   <script>
-    // 1. 환율 계산기 로직
-    const ids = ["usdRate", "prefRate", "phpRate", "grandmaRate"];
-    ids.forEach((id) => {
-      document.getElementById(id).addEventListener("input", calculateExchange);
-    });
+    const usdInput = document.getElementById("usdRate");
+    const prefInput = document.getElementById("prefRate");
+    const phpInput = document.getElementById("phpRate");
+    const grandmaInput = document.getElementById("grandmaRate");
+    const rateStatus = document.getElementById("rateStatus");
 
     function formatNum(num, decimals = 0) {
       if (!isFinite(num)) return "-";
@@ -387,10 +421,19 @@
       });
     }
 
+    // 달러환율 변경 시 90프로우대(달러환율 * 1.00175) 자동 갱신
+    function updatePrefRate() {
+      const usd = parseFloat(usdInput.value) || 0;
+      const pref = usd * 1.00175;
+      prefInput.value = pref > 0 ? pref.toFixed(2) : "";
+    }
+
     function calculateExchange() {
-      const prefRate = parseFloat(document.getElementById("prefRate").value) || 0;
-      const phpRate = parseFloat(document.getElementById("phpRate").value) || 0;
-      const grandmaRate = parseFloat(document.getElementById("grandmaRate").value) || 0;
+      updatePrefRate();
+
+      const prefRate = parseFloat(prefInput.value) || 0;
+      const phpRate = parseFloat(phpInput.value) || 0;
+      const grandmaRate = parseFloat(grandmaInput.value) || 0;
 
       const targetPeso = 10000;
       const grandmaCost = grandmaRate > 0 ? (targetPeso / grandmaRate) * prefRate : 0;
@@ -416,9 +459,45 @@
       }
     }
 
-    calculateExchange();
+    // 실시간 달러/페소 기준 환율 자동 조회 (무료 API)
+    async function fetchLiveRates() {
+      rateStatus.textContent = "실시간 환율 조회 중...";
+      try {
+        const res = await fetch("https://open.er-api.com/v6/latest/USD");
+        if (!res.ok) throw new Error("API 응답 오류");
+        const data = await res.json();
 
-    // 2. 지도 로직 (원하는 위치 이름, 위도, 경도, 메모로 수정 가능)
+        const krwPerUsd = data?.rates?.KRW;
+        const phpPerUsd = data?.rates?.PHP;
+
+        if (krwPerUsd && phpPerUsd) {
+          const krwPerPhp = krwPerUsd / phpPerUsd;
+
+          usdInput.value = krwPerUsd.toFixed(2);
+          phpInput.value = krwPerPhp.toFixed(2);
+
+          const now = new Date();
+          const timeStr = now.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+          rateStatus.textContent = `자동 반영 완료 (${timeStr} 기준)`;
+        } else {
+          throw new Error("환율 데이터 누락");
+        }
+      } catch (err) {
+        rateStatus.textContent = "자동 조회 실패 (기본값 사용 · 직접 수정 가능)";
+      }
+      calculateExchange();
+    }
+
+    [usdInput, phpInput, grandmaInput].forEach((el) => {
+      el.addEventListener("input", calculateExchange);
+    });
+
+    document.getElementById("refreshRateBtn").addEventListener("click", fetchLiveRates);
+
+    // 페이지 열릴 때 자동 실행
+    fetchLiveRates();
+
+    // 지도 로직
     const places = [
       {
         name: "앙헬레스 중심 (예시)",
