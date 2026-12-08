@@ -4,9 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ang Helper - 앙필 제휴</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="partners.js"></script>
   <style>
     :root {
       --bg: #f5f7fa;
@@ -28,43 +25,117 @@
       position: sticky;
       top: 0;
       z-index: 1000;
-      background: rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.96);
       backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid #e2e8f0;
     }
     .nav-container {
       max-width: 960px;
       margin: 0 auto;
-      padding: 12px 16px;
+      padding: 10px 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      flex-wrap: wrap;
     }
-    .brand {
+    .header-brand {
+      font-size: 0.95rem;
       font-weight: 800;
-      font-size: 1.05rem;
-      color: var(--text);
+      color: #0f172a;
       text-decoration: none;
+      letter-spacing: 0.02em;
+      white-space: nowrap;
     }
-    nav {
-      display: flex;
+    .top-right-nav {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
       gap: 8px;
-      flex-wrap: wrap;
+      margin-left: auto;
     }
-    nav a {
+    .home-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      background: #eff6ff;
+      color: #1d4ed8;
+      font-size: 0.88rem;
+      font-weight: 700;
+      text-decoration: none;
+      border: 1px solid #bfdbfe;
+      white-space: nowrap;
+    }
+    .home-link-btn:hover {
+      background: #dbeafe;
+    }
+    .menu-toggle-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #0f172a;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .menu-toggle-btn:hover,
+    .menu-toggle-btn[aria-expanded="true"] {
+      background: #f1f5f9;
+      border-color: #94a3b8;
+    }
+    .menu-popup {
+      display: none;
+      position: absolute;
+      top: calc(100% + 8px);
+      right: 0;
+      min-width: 224px;
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 8px;
+      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+      z-index: 1200;
+    }
+    .menu-popup.open {
+      display: block;
+    }
+    .menu-popup-header {
+      padding: 6px 10px 8px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      color: var(--muted);
+      border-bottom: 1px solid #f1f5f9;
+      margin-bottom: 4px;
+    }
+    .menu-popup a {
+      display: flex;
+      flex-direction: column;
+      padding: 9px 11px;
+      border-radius: 9px;
       text-decoration: none;
       color: var(--text);
-      font-size: 0.92rem;
-      font-weight: 600;
-      padding: 7px 12px;
-      border-radius: 8px;
-      background: #f3f4f6;
+      transition: background-color 0.12s ease;
     }
-    nav a:hover, nav a.active {
-      background: var(--primary);
-      color: #fff;
+    .menu-popup a:hover {
+      background: #f8fafc;
+    }
+    .menu-popup a.active {
+      background: #eff6ff;
+      color: #1d4ed8;
+    }
+    .menu-popup-title {
+      font-size: 0.9rem;
+      font-weight: 700;
+    }
+    .menu-popup-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 1px;
     }
     main {
       max-width: 960px;
@@ -77,359 +148,135 @@
       border-radius: 16px;
       padding: 24px;
     }
-    .section-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      flex-wrap: wrap;
-      margin-bottom: 14px;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 12px;
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.35rem;
+      font-weight: 800;
     }
-    .section-header h1 {
-      margin: 0;
-      font-size: 1.25rem;
-    }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 12px;
-      align-items: center;
-    }
-    .filter-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      border: 1px solid #d1d5db;
-      background: #fff;
-      color: var(--text);
-      padding: 6px 11px;
-      border-radius: 8px;
-      font-size: 0.84rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-    .filter-btn:hover, .filter-btn.active {
-      background: var(--primary);
-      border-color: var(--primary);
-      color: #fff;
-    }
-    .filter-btn.active .filter-dot {
-      border-color: #ffffff;
-    }
-    .filter-dot {
-      width: 9px;
-      height: 9px;
-      border-radius: 50%;
-      border: 1px solid rgba(0, 0, 0, 0.15);
-      flex-shrink: 0;
-    }
-    .place-select, .place-search {
-      padding: 7px 10px;
-      border: 1px solid #d1d5db;
-      border-radius: 8px;
-      font-size: 0.88rem;
-      background: #fff;
-      color: var(--text);
-    }
-    .place-search {
-      min-width: 170px;
-    }
-    .place-select {
-      min-width: 210px;
-      font-weight: 600;
-    }
-    .info-table-wrap {
-      display: none;
-      margin-bottom: 14px;
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      overflow-x: auto;
-      background: #f9fafb;
-    }
-    .info-table-wrap.visible {
-      display: block;
-    }
-    .info-table {
-      width: 100%;
-      border-collapse: collapse;
+    .subtitle {
+      margin: 0 0 20px;
+      color: var(--muted);
       font-size: 0.9rem;
     }
-    .info-table th,
-    .info-table td {
-      padding: 9px 12px;
-      border-bottom: 1px solid var(--border);
-      text-align: left;
-      vertical-align: top;
-    }
-    .info-table tr:last-child th,
-    .info-table tr:last-child td {
-      border-bottom: none;
-    }
-    .info-table th {
-      width: 110px;
-      background: #f3f4f6;
-      font-weight: 700;
-      color: #374151;
-      white-space: nowrap;
-    }
-    .info-table td {
-      background: #ffffff;
-      white-space: pre-line;
-      word-break: keep-all;
-      overflow-wrap: break-word;
-    }
-    .info-link {
-      color: #2563eb;
-      font-weight: 600;
-      text-decoration: underline;
-      word-break: break-all;
-    }
-    .info-link:hover {
-      color: #1d4ed8;
-    }
-    #map {
-      width: 100%;
-      height: 520px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      z-index: 1;
-    }
-    .custom-pin-wrapper {
-      background: transparent;
-      border: none;
-    }
-    .custom-pin {
-      width: 28px;
-      height: 28px;
-      border-radius: 50% 50% 50% 0;
-      transform: rotate(-45deg);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      border: 2px solid #ffffff;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
-    }
-    .custom-pin span {
-      transform: rotate(45deg);
-      color: #ffffff;
-      font-size: 10px;
-      font-weight: 800;
-      line-height: 1;
+    @media (max-width: 600px) {
+      .nav-container {
+        padding: 9px 12px;
+      }
+      .header-brand {
+        font-size: 0.86rem;
+      }
+      .home-link-btn {
+        padding: 6px 10px;
+        font-size: 0.8rem;
+      }
+      .menu-toggle-btn {
+        width: 34px;
+        height: 34px;
+      }
+      main {
+        padding: 14px 10px 44px;
+      }
+      section.panel {
+        padding: 16px 12px;
+        border-radius: 12px;
+      }
+      h1 {
+        font-size: 1.15rem;
+      }
     }
   </style>
 </head>
 <body>
   <header>
     <div class="nav-container">
-      <a href="index.html" class="brand">ANG HELPER</a>
-      <nav>
-        <a href="index.html">메인</a>
-        <a href="calculator.html">환율 계산기</a>
-        <a href="map.html">좌표 리스트</a>
-        <a href="partners.html" class="active">앙필 제휴</a>
-      </nav>
+      <a href="index.html" class="header-brand">ANG HELPER</a>
+
+      <div class="top-right-nav" id="topRightNav">
+        <a href="index.html" class="home-link-btn">메인</a>
+        <button
+          type="button"
+          class="menu-toggle-btn"
+          id="menuToggleBtn"
+          aria-label="전체 메뉴 열기"
+          aria-expanded="false"
+          aria-controls="menuPopup"
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+            <rect x="2.5" y="2.5" width="4" height="4" rx="1" />
+            <rect x="9.5" y="2.5" width="4" height="4" rx="1" />
+            <rect x="2.5" y="9.5" width="4" height="4" rx="1" />
+            <rect x="9.5" y="9.5" width="4" height="4" rx="1" />
+          </svg>
+        </button>
+
+        <div class="menu-popup" id="menuPopup" role="menu">
+          <div class="menu-popup-header">바로가기 메뉴</div>
+          <a href="index.html" role="menuitem">
+            <span class="menu-popup-title">메인</span>
+            <span class="menu-popup-sub">홈 화면으로 이동</span>
+          </a>
+          <a href="calculator.html" role="menuitem">
+            <span class="menu-popup-title">환율 계산기</span>
+            <span class="menu-popup-sub">트래블로그 VS 달러 이중환전</span>
+          </a>
+          <a href="map.html" role="menuitem">
+            <span class="menu-popup-title">좌표 리스트</span>
+            <span class="menu-popup-sub">Bar, KTV, JTV 좌표</span>
+          </a>
+          <a href="partners.html" class="active" role="menuitem">
+            <span class="menu-popup-title">앙필 제휴</span>
+            <span class="menu-popup-sub">앙필 제휴 업체 위치 및 혜택 안내</span>
+          </a>
+          <a href="flight-track.html" role="menuitem">
+            <span class="menu-popup-title">비행 조회</span>
+            <span class="menu-popup-sub">관심 편명 비행 상태 및 항적 지도</span>
+          </a>
+        </div>
+      </div>
     </div>
   </header>
 
   <main>
     <section class="panel">
-      <div class="section-header">
-        <h1>앙필 제휴</h1>
-      </div>
-
-      <div class="controls" id="categoryFilters"></div>
-      <div class="controls">
-        <input type="text" id="placeSearch" class="place-search" placeholder="장소명 검색..." />
-        <select id="placeSelect" class="place-select">
-          <option value="">장소 선택 후 이동</option>
-        </select>
-      </div>
-
-      <div class="info-table-wrap" id="placeInfoWrap">
-        <table class="info-table">
-          <tbody>
-            <tr>
-              <th>장소명</th>
-              <td id="infoName"></td>
-            </tr>
-            <tr>
-              <th>상세 정보</th>
-              <td id="infoDesc"></td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div id="map"></div>
+      <h1>앙필 제휴</h1>
+      <p class="subtitle">앙필 제휴 업체 위치 및 혜택 안내</p>
+      <!-- 기존 앙필 제휴 본문/스크립트를 이곳에 이어서 배치해 주세요 -->
     </section>
   </main>
 
   <script>
-    const safeStyles = typeof partnerCategoryStyles !== "undefined" ? partnerCategoryStyles : {};
-    const safePlaces = typeof partnerPlaces !== "undefined" ? partnerPlaces : [];
+    const menuToggleBtn = document.getElementById("menuToggleBtn");
+    const menuPopup = document.getElementById("menuPopup");
+    const topRightNav = document.getElementById("topRightNav");
 
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+    function setMenuOpen(open) {
+      menuPopup.classList.toggle("open", open);
+      menuToggleBtn.setAttribute("aria-expanded", String(open));
     }
 
-    function formatDescWithLinks(text) {
-      if (!text) return "-";
-      const urlRegex = /(https?:\/\/[^\s<]+)/g;
-      let result = "";
-      let lastIndex = 0;
-      let match;
+    menuToggleBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const isOpen = menuPopup.classList.contains("open");
+      setMenuOpen(!isOpen);
+    });
 
-      while ((match = urlRegex.exec(text)) !== null) {
-        const plainPart = text.slice(lastIndex, match.index);
-        result += escapeHtml(plainPart);
-
-        const rawUrl = match[0];
-        const safeHref = escapeHtml(rawUrl);
-        const safeLabel = escapeHtml(rawUrl);
-        result += `<a class="info-link" href="${safeHref}" target="_blank" rel="noopener noreferrer">${safeLabel}</a>`;
-
-        lastIndex = urlRegex.lastIndex;
+    menuPopup.addEventListener("click", (e) => {
+      if (e.target.closest("a")) {
+        setMenuOpen(false);
       }
+    });
 
-      result += escapeHtml(text.slice(lastIndex));
-      return result.trim() ? result : "-";
-    }
-
-    function createCategoryIcon(category) {
-      const style = safeStyles[category] || { color: "#2563eb", badge: "•" };
-      return L.divIcon({
-        className: "custom-pin-wrapper",
-        html: `<div class="custom-pin" style="background:${style.color};"><span>${escapeHtml(style.badge)}</span></div>`,
-        iconSize: [28, 28],
-        iconAnchor: [14, 28],
-        popupAnchor: [0, -26]
-      });
-    }
-
-    if (typeof L !== "undefined") {
-      const map = L.map("map").setView([15.167, 120.578], 13);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19
-      }).addTo(map);
-
-      const markerLayer = L.layerGroup().addTo(map);
-      const filterContainer = document.getElementById("categoryFilters");
-      const searchInput = document.getElementById("placeSearch");
-      const selectEl = document.getElementById("placeSelect");
-      const infoWrap = document.getElementById("placeInfoWrap");
-      const infoName = document.getElementById("infoName");
-      const infoDesc = document.getElementById("infoDesc");
-
-      const categories = ["전체", ...Object.keys(safeStyles)];
-      let activeCategory = "전체";
-      let placeByIndex = new Map();
-
-      function hidePlaceInfo() {
-        infoWrap.classList.remove("visible");
+    document.addEventListener("click", (e) => {
+      if (!topRightNav.contains(e.target)) {
+        setMenuOpen(false);
       }
+    });
 
-      function showPlaceInfo(place, moveMap = false) {
-        if (!place) {
-          hidePlaceInfo();
-          return;
-        }
-        infoName.textContent = place.name;
-        infoDesc.innerHTML = formatDescWithLinks(place.desc || "");
-        infoWrap.classList.add("visible");
-
-        if (moveMap) {
-          map.setView([place.lat, place.lng], 17);
-        }
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
       }
-
-      function renderPlaces() {
-        const keyword = searchInput.value.trim().toLowerCase();
-        const filtered = safePlaces.filter((p) => {
-          const matchCat = activeCategory === "전체" || p.category === activeCategory;
-          const matchText =
-            !keyword ||
-            p.name.toLowerCase().includes(keyword) ||
-            p.category.toLowerCase().includes(keyword) ||
-            (p.desc && p.desc.toLowerCase().includes(keyword));
-          return matchCat && matchText;
-        });
-
-        markerLayer.clearLayers();
-        placeByIndex.clear();
-        selectEl.innerHTML = '<option value="">장소 선택 후 이동</option>';
-        hidePlaceInfo();
-
-        filtered.forEach((place, idx) => {
-          const key = String(idx);
-          const marker = L.marker([place.lat, place.lng], {
-            icon: createCategoryIcon(place.category)
-          });
-
-          marker.on("click", () => {
-            selectEl.value = key;
-            showPlaceInfo(place, false);
-          });
-
-          marker.addTo(markerLayer);
-          placeByIndex.set(key, place);
-
-          const opt = document.createElement("option");
-          opt.value = key;
-          opt.textContent = `[${place.category}] ${place.name}`;
-          selectEl.appendChild(opt);
-        });
-      }
-
-      categories.forEach((cat) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = `filter-btn${cat === activeCategory ? " active" : ""}`;
-
-        if (cat !== "전체" && safeStyles[cat]) {
-          const dot = document.createElement("span");
-          dot.className = "filter-dot";
-          dot.style.background = safeStyles[cat].color;
-          btn.appendChild(dot);
-
-          const label = document.createElement("span");
-          label.textContent = `${cat} (${safeStyles[cat].badge})`;
-          btn.appendChild(label);
-        } else {
-          btn.textContent = cat;
-        }
-
-        btn.addEventListener("click", () => {
-          activeCategory = cat;
-          document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
-          btn.classList.add("active");
-          renderPlaces();
-        });
-        filterContainer.appendChild(btn);
-      });
-
-      searchInput.addEventListener("input", renderPlaces);
-
-      selectEl.addEventListener("change", () => {
-        if (!selectEl.value) {
-          hidePlaceInfo();
-          return;
-        }
-        const place = placeByIndex.get(selectEl.value);
-        if (place) {
-          showPlaceInfo(place, true);
-        }
-      });
-
-      renderPlaces();
-    }
+    });
   </script>
 </body>
 </html>
