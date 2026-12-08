@@ -279,8 +279,8 @@
         </span>`
     };
 
-// 실제 이륙 시각: 홍콩 17:40 (UTC+8) = UTC 09:40 = 한국 시각 18:40
-const DEFAULT_TEST_TAKEOFF_ISO = "2026-12-08T09:40:00.000Z";
+    // 실제 이륙 시각 기준 고정: 홍콩 17:40 (UTC+8) = UTC 09:40 = 한국 시각 18:40
+    const DEFAULT_TEST_TAKEOFF_ISO = "2026-12-08T09:40:00.000Z";
 
     const WATCHLIST = [
       {
@@ -456,19 +456,6 @@ const DEFAULT_TEST_TAKEOFF_ISO = "2026-12-08T09:40:00.000Z";
       ];
     }
 
-    function getBearingDeg(from, to) {
-      const lat1 = toRad(from[0]);
-      const lon1 = toRad(from[1]);
-      const lat2 = toRad(to[0]);
-      const lon2 = toRad(to[1]);
-      const dLon = lon2 - lon1;
-      const y = Math.sin(dLon) * Math.cos(lat2);
-      const x =
-        Math.cos(lat1) * Math.sin(lat2) -
-        Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-      return (toDeg(Math.atan2(y, x)) + 360) % 360;
-    }
-
     function computeEstimatedFlight(item, record, nowMs = Date.now()) {
       const manualMs = item.manualTakeoffIso ? Date.parse(item.manualTakeoffIso) : NaN;
       const takeoffMs = Number.isFinite(manualMs) ? manualMs : record?.actualTakeoffAt;
@@ -613,32 +600,49 @@ const DEFAULT_TEST_TAKEOFF_ISO = "2026-12-08T09:40:00.000Z";
       const isLiveOverride = hasLiveCoord;
 
       if (activePos) {
-        let bearing = 45;
-        if (start && end) {
-          const nextRatio = est.hasSchedule ? Math.min(1, est.progress + 0.03) : 0.6;
-          const nextPt = interpolateGreatCircle(start, end, nextRatio);
-          bearing = getBearingDeg(activePos, nextPt);
-        }
-
-      // ✈ 아이콘의 폰트별 기본 각도 보정값 (화면 보면서 -135 ~ -45 사이로 미세 조정)
-        const ICON_ANGLE_OFFSET = -135;
-
-        const planeIcon = L.divIcon({
-          className: "",
-          html: `<div style="transform: rotate(${bearing + ICON_ANGLE_OFFSET}deg); transform-origin: center center; font-size: 22px; line-height: 1; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.35));">✈</div>`,
-          iconSize: [24, 24],
-          iconAnchor: [12, 12]
-        });
-
-        L.marker(activePos, { icon: planeIcon })
-          .bindTooltip(`${item.code} (${item.airline})`)
-          .addTo(trackLayer);
-
         if (routeBounds) {
           map.fitBounds(routeBounds, { padding: [30, 30] });
         } else {
           map.setView(activePos, 7);
         }
+
+        let screenAngleDeg = 0;
+        if (start && end) {
+          const nextRatio = est.hasSchedule ? Math.min(1, est.progress + 0.03) : 0.6;
+          const nextPt = interpolateGreatCircle(start, end, nextRatio);
+          const p1 = map.latLngToLayerPoint(L.latLng(activePos[0], activePos[1]));
+          const p2 = map.latLngToLayerPoint(L.latLng(nextPt[0], nextPt[1]));
+          screenAngleDeg = (Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180) / Math.PI;
+        }
+
+        // SVG 비행기는 12시 방향(위쪽)이 기수이므로 화면 각도 기준 +90deg 보정
+        const PLANE_SVG_OFFSET = 90;
+
+        const planeIcon = L.divIcon({
+          className: "",
+          html: `
+            <div style="
+              width: 28px;
+              height: 28px;
+              display: flex;
+              align-items: center;
+              justify-content: center;
+              transform: rotate(${screenAngleDeg + PLANE_SVG_OFFSET}deg);
+              transform-origin: center center;
+              filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+            ">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="#0f172a" aria-hidden="true">
+                <path d="M12 2L14.5 9.5L22 12.5L22 14.5L14.5 13L14.5 18.5L17.5 20.5L17.5 22L12 20.8L6.5 22L6.5 20.5L9.5 18.5L9.5 13L2 14.5L2 12.5L9.5 9.5L12 2Z"/>
+              </svg>
+            </div>
+          `,
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+
+        L.marker(activePos, { icon: planeIcon })
+          .bindTooltip(`${item.code} (${item.airline})`)
+          .addTo(trackLayer);
 
         const altText = isLiveOverride && typeof st.altMeters === "number"
           ? `${Math.round(st.altMeters).toLocaleString()} m`
