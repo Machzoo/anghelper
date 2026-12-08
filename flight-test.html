@@ -410,15 +410,22 @@
       return merged;
     }
 
-    async function checkAirborneStatus(aliases) {
-      const query = encodeURIComponent(aliases.join(","));
-      const res = await fetch(`/api/flight-status?aliases=${query}`);
+    async function checkAirborneStatus(aliases, hex = "") {
+      const params = new URLSearchParams();
+      if (Array.isArray(aliases) && aliases.length > 0) {
+        params.set("aliases", aliases.join(","));
+      }
+      if (hex) {
+        params.set("hex", hex.toLowerCase());
+      }
+
+      const res = await fetch(`/api/flight-status?${params.toString()}`);
       if (!res.ok) {
         throw new Error(`프록시 상태 조회 실패 (${res.status})`);
       }
       const json = await res.json();
       if (Array.isArray(json.errors) && json.errors.length > 0) {
-        logDiag(`${aliases.join("/")} 서버 로그: ${json.errors.join(" | ")}`);
+        logDiag(`${aliases.join("/")}${hex ? ` (${hex})` : ""} 서버 로그: ${json.errors.join(" | ")}`);
       }
       return json.statusInfo || null;
     }
@@ -521,7 +528,7 @@
         return prev;
       }
 
-      const freshStatus = await checkAirborneStatus(item.aliases);
+      const freshStatus = await checkAirborneStatus(item.aliases, prev.icao24 || "");
       let statusInfo = prev.statusInfo;
       if (freshStatus) {
         statusInfo = freshStatus;
