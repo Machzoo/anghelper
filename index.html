@@ -271,7 +271,7 @@
 
     function calculateExchange() {
       const usdRate = parseFloat(usdInput.value) || 0;
-      const prefRate = usdRate * 1.00175; // 90% 우대 환율 내부 적용
+      const prefRate = usdRate * 1.00175;
       const phpRate = parseFloat(phpInput.value) || 0;
       const grandmaRate = parseFloat(grandmaInput.value) || 0;
 
@@ -303,8 +303,7 @@
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), ms);
       try {
-        const res = await fetch(url, { signal: controller.signal });
-        return res;
+        return await fetch(url, { signal: controller.signal, cache: "no-store" });
       } finally {
         clearTimeout(timer);
       }
@@ -312,35 +311,41 @@
 
     async function fetchLiveRates() {
       rateStatus.textContent = "환율 조회 중...";
+      const ts = Date.now();
       try {
         let krwPerUsd = null;
         let phpPerUsd = null;
-        let baseDate = new Date();
+        let baseDate = null;
 
         try {
-          const res1 = await fetchWithTimeout(
-            "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json",
+          const res1 = await fetchWithTimeout(`https://open.er-api.com/v6/latest/USD?t=${ts}`, 5000);
+          if (!res1.ok) throw new Error("ER-API error");
+          const data1 = await res1.json();
+          krwPerUsd = data1?.rates?.KRW;
+          phpPerUsd = data1?.rates?.PHP;
+          if (data1?.time_last_update_utc) {
+            baseDate = new Date(data1.time_last_update_utc);
+          }
+        } catch (e1) {
+          const res2 = await fetchWithTimeout(
+            `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json?t=${ts}`,
             5000
           );
-          if (!res1.ok) throw new Error("Primary error");
-          const data1 = await res1.json();
-          krwPerUsd = data1?.usd?.krw;
-          phpPerUsd = data1?.usd?.php;
-          if (data1?.date) baseDate = new Date(`${data1.date}T00:00:00Z`);
-        } catch (e1) {
-          const res2 = await fetchWithTimeout("https://open.er-api.com/v6/latest/USD", 5000);
-          if (!res2.ok) throw new Error("Fallback error");
+          if (!res2.ok) throw new Error("jsDelivr error");
           const data2 = await res2.json();
-          krwPerUsd = data2?.rates?.KRW;
-          phpPerUsd = data2?.rates?.PHP;
-          if (data2?.time_last_update_utc) baseDate = new Date(data2.time_last_update_utc);
+          krwPerUsd = data2?.usd?.krw;
+          phpPerUsd = data2?.usd?.php;
+          if (data2?.date) {
+            baseDate = new Date(`${data2.date}T00:00:00Z`);
+          }
         }
 
         if (krwPerUsd && phpPerUsd) {
           usdInput.value = Number(krwPerUsd).toFixed(2);
           phpInput.value = Number(krwPerUsd / phpPerUsd).toFixed(2);
 
-          const baseTimeText = formatKstDateTime(baseDate);
+          const effectiveDate = baseDate && !isNaN(baseDate.getTime()) ? baseDate : new Date();
+          const baseTimeText = formatKstDateTime(effectiveDate);
           const fetchedTimeText = formatKstDateTime(new Date());
 
           rateStatus.textContent = `고시 기준: ${baseTimeText}`;
