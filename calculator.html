@@ -12,6 +12,7 @@
       --muted: #6b7280;
       --primary: #2563eb;
       --border: #e5e7eb;
+      --accent-bg: #eff6ff;
     }
     * { box-sizing: border-box; }
     body {
@@ -80,32 +81,23 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
       border-bottom: 1px solid var(--border);
       padding-bottom: 12px;
     }
     .section-header h1 {
-      margin: 0 0 4px;
+      margin: 0;
       font-size: 1.25rem;
     }
-    .section-desc {
-      margin: 0;
-      font-size: 0.9rem;
-      color: var(--muted);
-    }
-    .rate-status-bar {
+    .header-actions {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 10px;
       flex-wrap: wrap;
-      background: #f9fafb;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 14px;
-      margin-bottom: 18px;
-      font-size: 0.88rem;
-      color: #374151;
+    }
+    .status-text {
+      font-size: 0.82rem;
+      color: var(--muted);
     }
     .refresh-btn {
       border: 1px solid #d1d5db;
@@ -113,18 +105,19 @@
       color: var(--text);
       padding: 6px 11px;
       border-radius: 8px;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       font-weight: 600;
       cursor: pointer;
     }
     .refresh-btn:hover {
-      background: #f3f4f6;
+      border-color: var(--primary);
+      color: var(--primary);
     }
-    .calc-grid {
+    .input-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-      gap: 14px;
-      margin-bottom: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
     }
     .field {
       display: flex;
@@ -132,43 +125,55 @@
       gap: 6px;
     }
     .field label {
-      font-size: 0.88rem;
+      font-size: 0.85rem;
       font-weight: 700;
       color: #374151;
     }
     .field input {
       padding: 10px 12px;
       border: 1px solid #d1d5db;
-      border-radius: 10px;
-      font-size: 0.95rem;
-      background: #fff;
-      color: var(--text);
+      border-radius: 8px;
+      font-size: 1rem;
+      font-weight: 600;
+    }
+    .field input:focus {
+      outline: none;
+      border-color: var(--primary);
     }
     .result-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
     }
-    .result-card {
+    .result-box {
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px;
+      padding: 14px 16px;
       background: #f9fafb;
     }
-    .result-label {
-      font-size: 0.86rem;
-      font-weight: 700;
+    .result-box .label {
+      font-size: 0.84rem;
       color: var(--muted);
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
-    .result-value {
+    .result-box .value {
       font-size: 1.25rem;
       font-weight: 800;
       color: var(--text);
-      margin-bottom: 4px;
     }
-    .result-sub {
-      font-size: 0.84rem;
+    .banner {
+      padding: 14px 16px;
+      border-radius: 10px;
+      background: var(--accent-bg);
+      border: 1px solid #bfdbfe;
+      color: #1e3a8a;
+      font-weight: 700;
+      font-size: 0.98rem;
+    }
+    .formula-note {
+      margin-top: 12px;
+      font-size: 0.8rem;
       color: var(--muted);
     }
   </style>
@@ -180,8 +185,7 @@
       <nav>
         <a href="index.html">메인</a>
         <a href="calculator.html" class="active">환율 계산기</a>
-        <a href="map.html">좌표 리스트</a>
-        <a href="partners.html">앙필 제휴</a>
+        <a href="map.html">지도</a>
       </nav>
     </div>
   </header>
@@ -189,132 +193,175 @@
   <main>
     <section class="panel">
       <div class="section-header">
-        <div>
-          <h1>환율 계산기</h1>
-          <p class="section-desc">할머니 예상환전 vs 트래블로그 만 페소 기준 비교</p>
+        <h1>환율 계산기</h1>
+        <div class="header-actions">
+          <span class="status-text" id="rateStatus">환율 불러오는 중...</span>
+          <button type="button" class="refresh-btn" id="refreshRateBtn">환율 새로고침</button>
         </div>
       </div>
 
-      <div class="rate-status-bar">
-        <span id="rateStatus">실시간 PHP→KRW 환율 불러오는 중...</span>
-        <button type="button" class="refresh-btn" id="refreshRateBtn">환율 새로고침</button>
-      </div>
-
-      <div class="calc-grid">
+      <div class="input-grid">
         <div class="field">
-          <label for="pesoAmount">페소 금액 (PHP)</label>
-          <input type="number" id="pesoAmount" value="10000" min="0" step="100" />
+          <label for="usdRate">달러 환율</label>
+          <input type="number" id="usdRate" step="0.01" value="1322.3" />
         </div>
         <div class="field">
-          <label for="halRate">할머니 환율 (1 PHP = 원)</label>
-          <input type="number" id="halRate" value="25.0" min="0" step="0.01" />
+          <label for="phpRate">페소 환율</label>
+          <input type="number" id="phpRate" step="0.01" value="20.63" />
         </div>
         <div class="field">
-          <label for="travelRate">트래블로그 환율 (1 PHP = 원)</label>
-          <input type="number" id="travelRate" value="24.5" min="0" step="0.01" />
+          <label for="grandmaRate">할머니 예상환율</label>
+          <input type="number" id="grandmaRate" step="0.01" value="63.9" />
         </div>
       </div>
 
       <div class="result-grid">
-        <div class="result-card">
-          <div class="result-label">할머니 예상환전</div>
-          <div class="result-value" id="halTotal">0원</div>
-          <div class="result-sub" id="halPer10k">10,000 PHP 기준: 0원</div>
+        <div class="result-box">
+          <div class="label">만 페소 당 · 할머니 예상환전</div>
+          <div class="value" id="grandmaResult">- 원</div>
         </div>
+        <div class="result-box">
+          <div class="label">만 페소 당 · 트래블로그</div>
+          <div class="value" id="travelogResult">- 원</div>
+        </div>
+      </div>
 
-        <div class="result-card">
-          <div class="result-label">트래블로그 예상환전</div>
-          <div class="result-value" id="travelTotal">0원</div>
-          <div class="result-sub" id="travelPer10k">10,000 PHP 기준: 0원</div>
-        </div>
+      <div class="banner" id="diffBanner">계산 중...</div>
 
-        <div class="result-card">
-          <div class="result-label">차액 비교</div>
-          <div class="result-value" id="diffTotal">0원</div>
-          <div class="result-sub" id="diffDesc">입력 금액 기준 차이</div>
-        </div>
+      <div class="formula-note" id="rateBaseTimeNote">
+        * 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.
       </div>
     </section>
   </main>
 
   <script>
-    const pesoInput = document.getElementById("pesoAmount");
-    const halRateInput = document.getElementById("halRate");
-    const travelRateInput = document.getElementById("travelRate");
-    const rateStatusEl = document.getElementById("rateStatus");
-    const refreshBtn = document.getElementById("refreshRateBtn");
+    const usdInput = document.getElementById("usdRate");
+    const phpInput = document.getElementById("phpRate");
+    const grandmaInput = document.getElementById("grandmaRate");
+    const rateStatus = document.getElementById("rateStatus");
+    const rateBaseTimeNote = document.getElementById("rateBaseTimeNote");
 
-    const halTotalEl = document.getElementById("halTotal");
-    const halPer10kEl = document.getElementById("halPer10k");
-    const travelTotalEl = document.getElementById("travelTotal");
-    const travelPer10kEl = document.getElementById("travelPer10k");
-    const diffTotalEl = document.getElementById("diffTotal");
-    const diffDescEl = document.getElementById("diffDesc");
-
-    function formatKrw(num) {
-      return `${Math.round(num).toLocaleString("ko-KR")}원`;
+    function formatNum(num, decimals = 0) {
+      if (!isFinite(num)) return "-";
+      return num.toLocaleString("ko-KR", {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
     }
 
-    function updateCalc() {
-      const peso = Math.max(0, parseFloat(pesoInput.value) || 0);
-      const halRate = Math.max(0, parseFloat(halRateInput.value) || 0);
-      const travelRate = Math.max(0, parseFloat(travelRateInput.value) || 0);
+    function formatKstDateTime(dateObj) {
+      const kstStr = dateObj.toLocaleString("ko-KR", {
+        timeZone: "Asia/Seoul",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false
+      });
+      return `${kstStr} (KST)`;
+    }
 
-      const halSum = peso * halRate;
-      const travelSum = peso * travelRate;
-      const diff = halSum - travelSum;
+    function calculateExchange() {
+      const usdRate = parseFloat(usdInput.value) || 0;
+      const prefRate = usdRate * 1.00175;
+      const phpRate = parseFloat(phpInput.value) || 0;
+      const grandmaRate = parseFloat(grandmaInput.value) || 0;
 
-      halTotalEl.textContent = formatKrw(halSum);
-      halPer10kEl.textContent = `10,000 PHP 기준: ${formatKrw(10000 * halRate)}`;
+      const targetPeso = 10000;
+      const grandmaCost = grandmaRate > 0 ? (targetPeso / grandmaRate) * prefRate : 0;
+      const travelogCost = targetPeso * phpRate;
 
-      travelTotalEl.textContent = formatKrw(travelSum);
-      travelPer10kEl.textContent = `10,000 PHP 기준: ${formatKrw(10000 * travelRate)}`;
+      document.getElementById("grandmaResult").textContent = `${formatNum(grandmaCost, 2)} 원`;
+      document.getElementById("travelogResult").textContent = `${formatNum(travelogCost, 0)} 원`;
 
-      diffTotalEl.textContent = `${diff >= 0 ? "+" : "-"}${formatKrw(Math.abs(diff))}`;
-      if (diff > 0) {
-        diffDescEl.textContent = `할머니 환전이 ${formatKrw(diff)} 더 높음`;
-      } else if (diff < 0) {
-        diffDescEl.textContent = `트래블로그가 ${formatKrw(Math.abs(diff))} 더 높음`;
+      const diff = Math.abs(grandmaCost - travelogCost);
+      const banner = document.getElementById("diffBanner");
+
+      if (grandmaCost === 0 || travelogCost === 0) {
+        banner.textContent = "환율 값을 입력해 주세요.";
+        return;
+      }
+
+      if (travelogCost < grandmaCost) {
+        banner.textContent = `트래블로그가 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
+      } else if (grandmaCost < travelogCost) {
+        banner.textContent = `할머니 예상환전이 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
       } else {
-        diffDescEl.textContent = "두 금액이 동일합니다.";
+        banner.textContent = "두 방식의 만페소당 비용이 동일합니다.";
       }
     }
 
-    async function fetchLivePhpToKrw() {
-      rateStatusEl.textContent = "실시간 PHP→KRW 환율 불러오는 중...";
+    async function fetchWithTimeout(url, ms = 5000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), ms);
       try {
-        const res = await fetch("https://open.er-api.com/v6/latest/PHP");
-        if (!res.ok) throw new Error("API 응답 오류");
-        const data = await res.json();
-        const krwRate = data?.rates?.KRW;
-        if (!krwRate || typeof krwRate !== "number") {
-          throw new Error("KRW 환율 데이터 없음");
+        return await fetch(url, { signal: controller.signal, cache: "no-store" });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function fetchLiveRates() {
+      rateStatus.textContent = "환율 조회 중...";
+      const ts = Date.now();
+      try {
+        let krwPerUsd = null;
+        let phpPerUsd = null;
+        let baseDate = null;
+
+        try {
+          const res1 = await fetchWithTimeout(`https://open.er-api.com/v6/latest/USD?t=${ts}`, 5000);
+          if (!res1.ok) throw new Error("ER-API error");
+          const data1 = await res1.json();
+          krwPerUsd = data1?.rates?.KRW;
+          phpPerUsd = data1?.rates?.PHP;
+          if (data1?.time_last_update_utc) {
+            baseDate = new Date(data1.time_last_update_utc);
+          }
+        } catch (e1) {
+          const res2 = await fetchWithTimeout(
+            `https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json?t=${ts}`,
+            5000
+          );
+          if (!res2.ok) throw new Error("jsDelivr error");
+          const data2 = await res2.json();
+          krwPerUsd = data2?.usd?.krw;
+          phpPerUsd = data2?.usd?.php;
+          if (data2?.date) {
+            baseDate = new Date(`${data2.date}T00:00:00Z`);
+          }
         }
 
-        const baseRate = Number(krwRate.toFixed(2));
-        // 기본 반영: 트래블로그는 기준 환율에 가깝게, 할머니 환전은 여유분 반영 (원하시는 공식이 있으면 말씀해 주세요)
-        travelRateInput.value = baseRate.toFixed(2);
-        halRateInput.value = (baseRate + 0.5).toFixed(2);
+        if (krwPerUsd && phpPerUsd) {
+          const usdToPhp = Number(phpPerUsd);
+          usdInput.value = Number(krwPerUsd).toFixed(2);
+          phpInput.value = Number(krwPerUsd / usdToPhp).toFixed(2);
+          grandmaInput.value = (usdToPhp - 0.25).toFixed(2);
 
-        const updatedAt = data.time_last_update_utc
-          ? new Date(data.time_last_update_utc).toLocaleString("ko-KR")
-          : "방금 전";
-        rateStatusEl.textContent = `기준 환율(1 PHP): ${krwRate.toFixed(2)}원 (업데이트: ${updatedAt})`;
-        updateCalc();
+          const effectiveDate = baseDate && !isNaN(baseDate.getTime()) ? baseDate : new Date();
+          const baseTimeText = formatKstDateTime(effectiveDate);
+
+          rateStatus.textContent = `고시 기준: ${baseTimeText}`;
+          rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
+        } else {
+          throw new Error("Missing data");
+        }
       } catch (err) {
-        rateStatusEl.textContent = "실시간 환율 조회 실패 — 현재 입력된 환율로 계산 중입니다.";
-        updateCalc();
+        rateStatus.textContent = "조회 지연/실패 (수동 입력 가능)";
+        rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
       }
+      calculateExchange();
     }
 
-    [pesoInput, halRateInput, travelRateInput].forEach((el) => {
-      el.addEventListener("input", updateCalc);
+    [usdInput, phpInput, grandmaInput].forEach((el) => {
+      el.addEventListener("input", calculateExchange);
     });
 
-    refreshBtn.addEventListener("click", fetchLivePhpToKrw);
+    document.getElementById("refreshRateBtn").addEventListener("click", fetchLiveRates);
 
-    updateCalc();
-    fetchLivePhpToKrw();
+    calculateExchange();
+    fetchLiveRates();
   </script>
 </body>
 </html>
