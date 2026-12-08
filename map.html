@@ -255,14 +255,6 @@
               <td id="infoName"></td>
             </tr>
             <tr>
-              <th>카테고리</th>
-              <td id="infoCategory"></td>
-            </tr>
-            <tr>
-              <th>좌표</th>
-              <td id="infoCoords"></td>
-            </tr>
-            <tr>
               <th>상세 정보</th>
               <td id="infoDesc"></td>
             </tr>
@@ -333,8 +325,6 @@
       const selectEl = document.getElementById("placeSelect");
       const infoWrap = document.getElementById("placeInfoWrap");
       const infoName = document.getElementById("infoName");
-      const infoCategory = document.getElementById("infoCategory");
-      const infoCoords = document.getElementById("infoCoords");
       const infoDesc = document.getElementById("infoDesc");
 
       const categories = ["전체", ...Object.keys(safeStyles)];
@@ -351,8 +341,6 @@
           return;
         }
         infoName.textContent = place.name;
-        infoCategory.textContent = place.category;
-        infoCoords.textContent = `${place.lat}, ${place.lng}`;
         infoDesc.innerHTML = formatDescWithLinks(place.desc || "");
         infoWrap.classList.add("visible");
 
