@@ -140,6 +140,13 @@ const partnerPlaces = [
     lng: 120.5554624,
     desc: "회원 혜택\n앙필 회원 특가\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=6&sca=%EB%A7%88%EC%82%AC%EC%A7%80"
   },
+    {
+    category: "마사지 / 미용",
+    name: "🏆정 마사지",
+    lat: 15.1628469,
+    lng: 120.5554624,
+    desc: "회원 혜택\n앙필 회원 특가\n\n상세 정보\nhttps://angphil-ph.com/bbs/board.php?bo_table=ta_partners&wr_id=702"
+  },
   {
     category: "마사지 / 미용",
     name: "영영 마사지",
@@ -214,7 +221,7 @@ const partnerPlaces = [
   },
   {
     category: "식당",
-    name: "아지트(Agit)",
+    name: "아지트",
     lat: 15.1603074,
     lng: 120.5559886,
     desc: "회원 혜택\n5% 할인\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=26&sca=%EC%8B%9D%EB%8B%B9"
