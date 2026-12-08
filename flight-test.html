@@ -182,7 +182,7 @@
       margin-bottom: 14px;
       font-size: 0.78rem;
       font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      max-height: 170px;
+      max-height: 150px;
       overflow-y: auto;
       white-space: pre-wrap;
     }
@@ -200,7 +200,7 @@
     <section class="panel">
       <h1>관심 편명 비행 상태 및 항적 조회</h1>
       <p class="desc">
-        이륙 중일 때만 <strong>Show Map</strong> 버튼이 나타나며, 실제 이륙 시각(ATD)과 예상 비행시간 기준 예상 도착 시각(ETA) 및 진행률로 경로 위 위치를 표시합니다.
+        이륙 시각(ATD)과 노선 비행시간 기준 예상 도착(ETA) 및 진행률(%)로 기본 화면을 표시하며, ADS-B 실시간 좌표가 잡힐 때만 좌표를 덮어씁니다.
       </p>
 
       <div class="table-wrap">
@@ -278,6 +278,9 @@
           </svg>
         </span>`
     };
+
+    // 테스트 편명 MGE881은 현재 시각 기준 45분 전 이륙으로 기본 설정 (필요시 ISO 문자열로 변경 가능)
+    const DEFAULT_TEST_TAKEOFF_ISO = new Date(Date.now() - 45 * 60 * 1000).toISOString();
 
     const WATCHLIST = [
       {
@@ -381,7 +384,7 @@
         originCode: "MNL",
         destCode: "HKG",
         durationMinutes: 135,
-        manualTakeoffIso: "",
+        manualTakeoffIso: DEFAULT_TEST_TAKEOFF_ISO,
         regionGroup: "test",
         destination: "홍콩 (HKG)",
         isTest: true
@@ -389,7 +392,6 @@
     ];
 
     const STATE_POLL_MS = 45 * 1000;
-    const TRACK_CACHE_MS = 90 * 1000;
     const flightStore = {};
     const actionCells = {};
     const diagLines = [];
@@ -401,7 +403,7 @@
     function logDiag(msg) {
       const ts = new Date().toLocaleTimeString("ko-KR");
       diagLines.unshift(`[${ts}] ${msg}`);
-      if (diagLines.length > 40) diagLines.pop();
+      if (diagLines.length > 30) diagLines.pop();
       diagBox.textContent = diagLines.join("\n");
     }
 
@@ -477,7 +479,8 @@
           hasSchedule: false,
           takeoffMs: null,
           etaMs: null,
-          progress: null
+          progress: null,
+          isPastEta: false
         };
       }
 
@@ -489,7 +492,8 @@
         hasSchedule: true,
         takeoffMs,
         etaMs,
-        progress: clampedProgress
+        progress: clampedProgress,
+        isPastEta: nowMs >= etaMs + 15 * 60 * 1000
       };
     }
 
@@ -501,20 +505,7 @@
       });
     }
 
-    function mergeCoords(existingCoords, newCoords) {
-      const seen = new Set(existingCoords.map(([lat, lon]) => `${lat.toFixed(5)},${lon.toFixed(5)}`));
-      const merged = [...existingCoords];
-      for (const [lat, lon] of newCoords) {
-        const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          merged.push([lat, lon]);
-        }
-      }
-      return merged;
-    }
-
-    async function checkAirborneStatus(aliases, hex = "") {
+    async function checkAuxiliaryAdsb(aliases, hex = "") {
       const params = new URLSearchParams();
       if (Array.isArray(aliases) && aliases.length > 0) {
         params.set("aliases", aliases.join(","));
@@ -525,31 +516,26 @@
 
       const res = await fetch(`/api/flight-status?${params.toString()}`);
       if (!res.ok) {
-        throw new Error(`프록시 상태 조회 실패 (${res.status})`);
+        throw new Error(`보조 ADS-B 조회 실패 (${res.status})`);
       }
       const json = await res.json();
       if (Array.isArray(json.errors) && json.errors.length > 0) {
-        logDiag(`${aliases.join("/")}${hex ? ` (${hex})` : ""} 서버 로그: ${json.errors.join(" | ")}`);
+        logDiag(`${aliases.join("/")} 보조 피드 로그: ${json.errors.join(" | ")}`);
       }
       return json.statusInfo || null;
-    }
-
-    async function fetchOpenSkyTrack(icao24) {
-      const url = `https://opensky-network.org/api/tracks?icao24=${encodeURIComponent(icao24.toLowerCase())}&time=0`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`OpenSky tracks 실패 (${res.status})`);
-      return await res.json();
     }
 
     function getFlightPhase(item, record) {
       const st = record?.statusInfo;
       if (st && st.isAirborne) return "airborne";
       const est = computeEstimatedFlight(item, record);
-      if (est.hasSchedule && Date.now() < est.etaMs + 15 * 60 * 1000) {
+      if (est.hasSchedule && !est.isPastEta) {
         return "airborne";
       }
-      const hasHistory = Boolean(record?.hasEverAirborne) || (Array.isArray(record?.coords) && record.coords.length > 0);
-      return hasHistory ? "landed" : "before";
+      if (est.hasSchedule && est.isPastEta) {
+        return "landed";
+      }
+      return record?.hasEverAirborne ? "landed" : "before";
     }
 
     function renderActionCell(item) {
@@ -572,7 +558,6 @@
 
     function renderResult(item, record, summaryMessage) {
       trackLayer.clearLayers();
-      const coords = record.coords || [];
       const st = record.statusInfo;
       const phase = getFlightPhase(item, record);
       const phaseText = phase === "airborne" ? "비행 중" : (phase === "landed" ? "착륙" : "이륙 전");
@@ -591,7 +576,7 @@
         const routeLine = L.polyline(routePoints, {
           color: "#16a34a",
           weight: 3.5,
-          opacity: 0.85
+          opacity: 0.9
         }).addTo(trackLayer);
         routeBounds = routeLine.getBounds();
 
@@ -601,7 +586,7 @@
           weight: 2,
           fillColor: "#0f766e",
           fillOpacity: 1
-        }).bindTooltip(`${item.originCode}`).addTo(trackLayer);
+        }).bindTooltip(`${item.originCode} (${start.name})`).addTo(trackLayer);
 
         L.circleMarker([end.lat, end.lon], {
           radius: 5,
@@ -609,25 +594,25 @@
           weight: 2,
           fillColor: "#1d4ed8",
           fillOpacity: 1
-        }).bindTooltip(`${item.destCode}`).addTo(trackLayer);
+        }).bindTooltip(`${item.destCode} (${end.name})`).addTo(trackLayer);
       }
 
-      if (coords.length > 0) {
-        const trackLine = L.polyline(coords, {
-          color: "#2563eb",
-          weight: 4,
-          opacity: 0.9
-        }).addTo(trackLayer);
-        routeBounds = routeBounds ? routeBounds.extend(trackLine.getBounds()) : trackLine.getBounds();
-      }
+      // 1순위: 실제 ADS-B 좌표가 유효하게 잡힌 경우 덮어쓰기
+      const hasLiveCoord = Boolean(
+        st &&
+        typeof st.lat === "number" &&
+        typeof st.lon === "number" &&
+        Number.isFinite(st.lat) &&
+        Number.isFinite(st.lon)
+      );
 
-      const hasLiveCoord = st && typeof st.lat === "number" && typeof st.lon === "number";
+      // 2순위(기본): 이륙 시각(ATD) + 비행시간 기준 예상 도착(ETA) 및 진행률(%) 좌표
       const estimatedPos = (start && end && est.hasSchedule)
         ? interpolateGreatCircle(start, end, est.progress)
         : null;
 
       const activePos = hasLiveCoord ? [st.lat, st.lon] : estimatedPos;
-      const isEstimatedPos = !hasLiveCoord && Boolean(estimatedPos);
+      const isLiveOverride = hasLiveCoord;
 
       if (activePos) {
         let bearing = 45;
@@ -654,19 +639,25 @@
           map.setView(activePos, 7);
         }
 
-        const altText = typeof st?.altMeters === "number" ? `${Math.round(st.altMeters).toLocaleString()} m` : "추정";
-        const speedText = typeof st?.speedKmh === "number" ? `${Math.round(st.speedKmh).toLocaleString()} km/h` : "추정";
+        const altText = isLiveOverride && typeof st.altMeters === "number"
+          ? `${Math.round(st.altMeters).toLocaleString()} m`
+          : "추정";
+        const speedText = isLiveOverride && typeof st.speedKmh === "number"
+          ? `${Math.round(st.speedKmh).toLocaleString()} km/h`
+          : "추정";
         const progressPct = est.hasSchedule ? `${Math.round(est.progress * 100)}%` : "-";
-        const posLabel = isEstimatedPos ? `추정 위치 (진행률 ${progressPct})` : "실시간 ADS-B 위치";
+        const posLabel = isLiveOverride
+          ? `실시간 ADS-B 좌표 적용 (진행률 ${progressPct})`
+          : `추정 위치 (진행률 ${progressPct})`;
 
         setInfo(
           `<strong>${item.code} (${item.airline}): ${phaseText}</strong> &nbsp;|&nbsp; <strong>${posLabel}</strong><br>` +
           `<strong>좌표:</strong> ${activePos[0].toFixed(4)}, ${activePos[1].toFixed(4)} &nbsp;|&nbsp; ` +
           `<strong>고도:</strong> ${altText} &nbsp;|&nbsp; ` +
           `<strong>속도:</strong> ${speedText}<br>` +
-          `<strong>실제/기준 이륙:</strong> ${formatClock(est.takeoffMs)} &nbsp;|&nbsp; ` +
+          `<strong>이륙 시각(ATD):</strong> ${formatClock(est.takeoffMs)} &nbsp;|&nbsp; ` +
           `<strong>예상 도착(ETA):</strong> ${formatClock(est.etaMs)} &nbsp;|&nbsp; ` +
-          `<strong>누적 항적 포인트:</strong> ${coords.length}개<br>` +
+          `<strong>비행시간:</strong> ${item.durationMinutes}분<br>` +
           `<span style="color:#6b7280;">${summaryMessage}</span>`
         );
       } else {
@@ -686,10 +677,8 @@
         icao24: "",
         statusInfo: null,
         actualTakeoffAt: null,
-        coords: [],
         hasEverAirborne: false,
-        stateCheckedAt: 0,
-        trackFetchedAt: 0
+        stateCheckedAt: 0
       };
 
       if (!force && prev.stateCheckedAt && (now - prev.stateCheckedAt) < STATE_POLL_MS) {
@@ -697,20 +686,28 @@
         return prev;
       }
 
-      const freshStatus = await checkAirborneStatus(item.aliases, prev.icao24 || "");
-      let statusInfo = prev.statusInfo;
-      if (freshStatus) {
-        statusInfo = freshStatus;
-      } else if (prev.statusInfo) {
-        statusInfo = { ...prev.statusInfo, isAirborne: false };
+      let freshStatus = null;
+      try {
+        freshStatus = await checkAuxiliaryAdsb(item.aliases, prev.icao24 || "");
+      } catch (err) {
+        logDiag(`${item.code} 보조 조회 생략: ${err.message}`);
       }
 
-      const nowAirborne = Boolean(statusInfo?.isAirborne);
+      const hasValidLiveCoord = Boolean(
+        freshStatus &&
+        typeof freshStatus.lat === "number" &&
+        typeof freshStatus.lon === "number" &&
+        Number.isFinite(freshStatus.lat) &&
+        Number.isFinite(freshStatus.lon)
+      );
+
+      const statusInfo = hasValidLiveCoord ? freshStatus : prev.statusInfo;
+      const nowAirborne = Boolean(freshStatus?.isAirborne);
       const actualTakeoffAt = prev.actualTakeoffAt || (nowAirborne ? Date.now() : null);
 
       const nextRecord = {
         ...prev,
-        icao24: (statusInfo?.icao24 || prev.icao24 || "").toLowerCase(),
+        icao24: (freshStatus?.icao24 || prev.icao24 || "").toLowerCase(),
         statusInfo,
         actualTakeoffAt,
         hasEverAirborne: Boolean(prev.hasEverAirborne || nowAirborne),
@@ -724,46 +721,33 @@
 
     async function handleShowMap(item, btn) {
       btn.disabled = true;
-      btn.textContent = "확인 중...";
+      btn.textContent = "표시 중...";
 
       try {
         const rec = await refreshSingleFlightStatus(item, true);
         const phase = getFlightPhase(item, rec);
 
-        if (phase !== "airborne") {
-          renderResult(
-            item,
-            rec,
-            phase === "landed" ? "착륙 상태입니다." : "이륙 전 상태입니다."
-          );
+        if (phase === "before") {
+          renderResult(item, rec, "아직 이륙 시각(ATD) 전입니다.");
           return;
         }
 
-        const now = Date.now();
-        if (rec.icao24 && (!rec.trackFetchedAt || (now - rec.trackFetchedAt) >= TRACK_CACHE_MS)) {
-          btn.textContent = "항적 조회 중...";
-          try {
-            const trackData = await fetchOpenSkyTrack(rec.icao24);
-            const pathList = Array.isArray(trackData.path) ? trackData.path : [];
-            const newCoords = pathList
-              .map((pt) => [pt[1], pt[2]])
-              .filter(([lat, lon]) => typeof lat === "number" && typeof lon === "number");
+        const hasLiveCoord = Boolean(
+          rec.statusInfo &&
+          typeof rec.statusInfo.lat === "number" &&
+          typeof rec.statusInfo.lon === "number"
+        );
 
-            rec.coords = mergeCoords(rec.coords || [], newCoords);
-            rec.trackFetchedAt = Date.now();
-            flightStore[item.code] = rec;
-          } catch (trackErr) {
-            logDiag(`항적 조회 생략(${item.code}): ${trackErr.message}`);
-          }
-        }
-
-        renderResult(item, rec, "경로 및 예상 비행 위치를 표시하고 있습니다.");
+        renderResult(
+          item,
+          rec,
+          hasLiveCoord
+            ? "ADS-B 실시간 좌표로 덮어써서 표시 중입니다."
+            : "ADS-B 미수신 구간이므로 ATD + 비행시간 기반 ETA/진행률 추정 위치를 표시 중입니다."
+        );
       } catch (err) {
         logDiag(`Show Map 오류(${item.code}): ${err.message}`);
-        setInfo(
-          `조회 중 오류가 발생했습니다: ${err.message}<br>` +
-          `<span style="color:#6b7280;">네트워크, CORS 또는 API 요청 한도(429) 여부를 확인해 주세요.</span>`
-        );
+        setInfo(`지도 표시 중 오류가 발생했습니다: ${err.message}`);
       } finally {
         renderActionCell(item);
       }
