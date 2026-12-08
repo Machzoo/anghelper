@@ -96,11 +96,11 @@ const places = [
   { category: "Club", name: "블루문 (1층 라이브카페)", lat: 15.1616496, lng: 120.5561299, desc: "https://www.facebook.com/Angeles.Bluemoon?locale=ko_KR" },
 
   // 노래방
-  { category: "노래방", name: "해운대", lat: 15.1659179, lng: 120.5858612, desc: "카테고리: 노래방" },
-  { category: "노래방", name: "블루문 (2층 노래방)", lat: 15.1616496, lng: 120.5561299, desc: "카테고리: 노래방" },
-  { category: "노래방", name: "시크릿가든 (2층 노래방)", lat: 15.1668927, lng: 120.588015, desc: "카테고리: 노래방" },
-  { category: "노래방", name: "슈퍼스타", lat: 15.1590737, lng: 120.5567753, desc: "카테고리: 노래방" },
-  { category: "노래방", name: "주몽", lat: 15.1675235, lng: 120.5891213, desc: "카테고리: 노래방" },
-  { category: "노래방", name: "따라나", lat: 15.1672679, lng: 120.5883729, desc: "카테고리: 노래방" },
-  { category: "노래방", name: "B2", lat: 15.1624408, lng: 120.5535495, desc: "카테고리: 노래방" }
+  { category: "노래방", name: "해운대", lat: 15.1659179, lng: 120.5858612, desc: "" },
+  { category: "노래방", name: "블루문 (2층 노래방)", lat: 15.1616496, lng: 120.5561299, desc: "" },
+  { category: "노래방", name: "시크릿가든 (2층 노래방)", lat: 15.1668927, lng: 120.588015, desc: "" },
+  { category: "노래방", name: "슈퍼스타", lat: 15.1590737, lng: 120.5567753, desc: "" },
+  { category: "노래방", name: "주몽", lat: 15.1675235, lng: 120.5891213, desc: "" },
+  { category: "노래방", name: "따라나", lat: 15.1672679, lng: 120.5883729, desc: "" },
+  { category: "노래방", name: "B2", lat: 15.1624408, lng: 120.5535495, desc: "" }
 ];
