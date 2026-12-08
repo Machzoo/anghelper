@@ -180,7 +180,7 @@
       <div class="quick-menu">
         <a href="#calculator" class="menu-card">
           <strong>1. 환율 계산기</strong>
-          <span>할머니 환전 vs 트래블로그 만 페소 기준 비교</span>
+          <span>할머니 예상환전 vs 트래블로그 만 페소 기준 비교</span>
         </a>
         <a href="#map-section" class="menu-card">
           <strong>2. 지도</strong>
@@ -208,14 +208,14 @@
           <input type="number" id="phpRate" step="0.01" value="20.63" />
         </div>
         <div class="field">
-          <label for="grandmaRate">할머니환율</label>
+          <label for="grandmaRate">할머니 예상환율</label>
           <input type="number" id="grandmaRate" step="0.01" value="63.9" />
         </div>
       </div>
 
       <div class="result-grid">
         <div class="result-box">
-          <div class="label">만 페소 당 · 할머니환전</div>
+          <div class="label">만 페소 당 · 할머니 예상환전</div>
           <div class="value" id="grandmaResult">- 원</div>
         </div>
         <div class="result-box">
@@ -293,7 +293,7 @@
       if (travelogCost < grandmaCost) {
         banner.textContent = `트래블로그가 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
       } else if (grandmaCost < travelogCost) {
-        banner.textContent = `할머니환전이 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
+        banner.textContent = `할머니 예상환전이 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
       } else {
         banner.textContent = "두 방식의 만페소당 비용이 동일합니다.";
       }
@@ -341,8 +341,10 @@
         }
 
         if (krwPerUsd && phpPerUsd) {
+          const usdToPhp = Number(phpPerUsd);
           usdInput.value = Number(krwPerUsd).toFixed(2);
-          phpInput.value = Number(krwPerUsd / phpPerUsd).toFixed(2);
+          phpInput.value = Number(krwPerUsd / usdToPhp).toFixed(2);
+          grandmaInput.value = (usdToPhp - 0.25).toFixed(2);
 
           const effectiveDate = baseDate && !isNaN(baseDate.getTime()) ? baseDate : new Date();
           const baseTimeText = formatKstDateTime(effectiveDate);
