@@ -6,6 +6,7 @@
   <title>관심 편명 비행 상태 및 항적 조회</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="watchlist.js"></script>
   <style>
     :root {
       --bg: #f4f6fb;
@@ -492,119 +493,27 @@
     const AIRLINE_MARKS = {
       jejuair: `
         <span class="airline-emblem">
-          <img src="jeju.jpg" alt="제주항공" />
+          <img src="jeju.jpg" alt="제주항공" loading="lazy" />
         </span>`,
       jinair: `
         <span class="airline-emblem">
-          <img src="jin.jpg" alt="진에어" />
+          <img src="jin.jpg" alt="진에어" loading="lazy" />
         </span>`,
       koreanair: `
         <span class="airline-emblem">
-          <img src="korean.jpg" alt="대한항공" />
+          <img src="korean.jpg" alt="대한항공" loading="lazy" />
         </span>`,
       asiana: `
         <span class="airline-emblem">
-          <img src="asiana.jpg" alt="아시아나항공" />
+          <img src="asiana.jpg" alt="아시아나항공" loading="lazy" />
         </span>`,
       aerok: `
         <span class="airline-emblem">
-          <img src="aerok.jpg" alt="에어로케이" />
+          <img src="aerok.jpg" alt="에어로케이" loading="lazy" />
         </span>`
     };
 
-    const WATCHLIST = [
-      {
-        code: "7C2187",
-        aliases: ["7C2187", "JJA2187"],
-        airline: "제주항공",
-        logoKey: "jejuair",
-        takeoffTime: "이륙 08:45",
-        origin: "서울 / 인천 (ICN)",
-        originCode: "ICN",
-        destCode: "CRK",
-        durationMinutes: 230,
-        regionGroup: "seoul",
-        destination: "클라크 (CRK)"
-      },
-      {
-        code: "7C2107",
-        aliases: ["7C2107", "JJA2107"],
-        airline: "제주항공",
-        logoKey: "jejuair",
-        takeoffTime: "이륙 09:40",
-        origin: "서울 / 인천 (ICN)",
-        originCode: "ICN",
-        destCode: "CRK",
-        durationMinutes: 230,
-        regionGroup: "seoul",
-        destination: "클라크 (CRK)"
-      },
-      {
-        code: "LJ45",
-        aliases: ["LJ45", "JNA45"],
-        airline: "진에어",
-        logoKey: "jinair",
-        takeoffTime: "이륙 21:35",
-        origin: "서울 / 인천 (ICN)",
-        originCode: "ICN",
-        destCode: "CRK",
-        durationMinutes: 225,
-        regionGroup: "seoul",
-        destination: "클라크 (CRK)"
-      },
-      {
-        code: "KE5655",
-        aliases: ["KE5655", "KAL5655"],
-        airline: "대한항공",
-        logoKey: "koreanair",
-        takeoffTime: "이륙 시간 확인",
-        origin: "서울 / 인천 (ICN)",
-        originCode: "ICN",
-        destCode: "CRK",
-        durationMinutes: 230,
-        regionGroup: "seoul",
-        destination: "클라크 (CRK)"
-      },
-      {
-        code: "OZ707",
-        aliases: ["OZ707", "AAR707"],
-        airline: "아시아나항공",
-        logoKey: "asiana",
-        takeoffTime: "이륙 22:05",
-        origin: "서울 / 인천 (ICN)",
-        originCode: "ICN",
-        destCode: "CRK",
-        durationMinutes: 230,
-        regionGroup: "seoul",
-        destination: "클라크 (CRK)"
-      },
-      {
-        code: "RF521",
-        aliases: ["RF521"],
-        airline: "에어로케이",
-        logoKey: "aerok",
-        takeoffTime: "이륙 22:00",
-        origin: "청주 (CJJ)",
-        originCode: "CJJ",
-        destCode: "CRK",
-        durationMinutes: 220,
-        regionGroup: "cheongju",
-        destination: "클라크 (CRK)"
-      },
-      {
-        code: "LJ641",
-        aliases: ["LJ641", "JNA641"],
-        airline: "진에어",
-        logoKey: "jinair",
-        takeoffTime: "이륙 22:05",
-        origin: "부산 (PUS)",
-        originCode: "PUS",
-        destCode: "CRK",
-        durationMinutes: 215,
-        regionGroup: "busan",
-        destination: "클라크 (CRK)"
-      }
-    ];
+    const WATCHLIST = Array.isArray(window.FLIGHT_WATCHLIST) ? window.FLIGHT_WATCHLIST : [];
 
     const STATE_POLL_MS = 45 * 1000;
     const flightStore = {};
@@ -613,7 +522,7 @@
     const tbody = document.getElementById("watchlistBody");
     const infoBox = document.getElementById("flightInfoBox");
 
-    const map = L.map("map").setView([17.5, 129.0], 4);
+    const map = L.map("map", { preferCanvas: true }).setView([17.5, 129.0], 4);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19
@@ -698,7 +607,7 @@
       });
     }
 
-    async function checkAuxiliaryAdsb(aliases, hex = "") {
+    async function checkAuxiliaryAdsb(aliases, hex = "", timeoutMs = 4000) {
       const params = new URLSearchParams();
       if (Array.isArray(aliases) && aliases.length > 0) {
         params.set("aliases", aliases.join(","));
@@ -707,15 +616,24 @@
         params.set("hex", hex.toLowerCase());
       }
 
-      const res = await fetch(`/api/flight-status?${params.toString()}`);
-      if (!res.ok) {
-        throw new Error(`보조 ADS-B 조회 실패 (${res.status})`);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const res = await fetch(`/api/flight-status?${params.toString()}`, {
+          signal: controller.signal
+        });
+        if (!res.ok) {
+          throw new Error(`보조 ADS-B 조회 실패 (${res.status})`);
+        }
+        const json = await res.json();
+        if (Array.isArray(json.errors) && json.errors.length > 0) {
+          console.warn(`${aliases.join("/")} 보조 피드 로그:`, json.errors.join(" | "));
+        }
+        return json.statusInfo || null;
+      } finally {
+        clearTimeout(timer);
       }
-      const json = await res.json();
-      if (Array.isArray(json.errors) && json.errors.length > 0) {
-        console.warn(`${aliases.join("/")} 보조 피드 로그:`, json.errors.join(" | "));
-      }
-      return json.statusInfo || null;
     }
 
     function getFlightPhase(item, record) {
@@ -973,42 +891,54 @@
       `;
     }
 
-    let prevGroup = null;
-    WATCHLIST.forEach((item) => {
-      const isNewGroup = prevGroup !== null && prevGroup !== item.regionGroup;
-      prevGroup = item.regionGroup;
+    function renderWatchlistTable() {
+      const fragment = document.createDocumentFragment();
+      let prevGroup = null;
 
-      const tr = document.createElement("tr");
-      if (isNewGroup) tr.classList.add("group-start");
+      WATCHLIST.forEach((item) => {
+        const isNewGroup = prevGroup !== null && prevGroup !== item.regionGroup;
+        prevGroup = item.regionGroup;
 
-      tr.innerHTML = `
-        <td rowspan="2">
-          <div class="flight-code">${item.code}</div>
-          <div class="takeoff-time">${item.takeoffTime}</div>
-        </td>
-        <td colspan="2">${renderAirlineCellHtml(item)}</td>
-        <td rowspan="2" class="action-cell"></td>
-      `;
+        const tr = document.createElement("tr");
+        if (isNewGroup) tr.classList.add("group-start");
 
-      const subTr = document.createElement("tr");
-      subTr.innerHTML = `
-        <td><div class="place-main">${item.origin}</div></td>
-        <td><div class="place-main">${item.destination}</div></td>
-      `;
+        tr.innerHTML = `
+          <td rowspan="2">
+            <div class="flight-code">${item.code}</div>
+            <div class="takeoff-time">${item.takeoffTime}</div>
+          </td>
+          <td colspan="2">${renderAirlineCellHtml(item)}</td>
+          <td rowspan="2" class="action-cell"></td>
+        `;
 
-      actionCells[item.code] = tr.querySelector(".action-cell");
-      renderActionCell(item);
+        const subTr = document.createElement("tr");
+        subTr.innerHTML = `
+          <td><div class="place-main">${item.origin}</div></td>
+          <td><div class="place-main">${item.destination}</div></td>
+        `;
 
-      tbody.appendChild(tr);
-      tbody.appendChild(subTr);
-    });
+        actionCells[item.code] = tr.querySelector(".action-cell");
+        renderActionCell(item);
 
-    async function pollAllStatuses() {
-      await Promise.all(WATCHLIST.map((item) => refreshSingleFlightStatus(item, false)));
+        fragment.appendChild(tr);
+        fragment.appendChild(subTr);
+      });
+
+      tbody.innerHTML = "";
+      tbody.appendChild(fragment);
     }
 
-    pollAllStatuses();
-    setInterval(pollAllStatuses, STATE_POLL_MS);
+    async function pollAllStatusesSequentially() {
+      for (const item of WATCHLIST) {
+        await refreshSingleFlightStatus(item, false);
+      }
+    }
+
+    renderWatchlistTable();
+    setTimeout(() => {
+      pollAllStatusesSequentially();
+    }, 150);
+    setInterval(pollAllStatusesSequentially, STATE_POLL_MS);
   </script>
 </body>
 </html>
