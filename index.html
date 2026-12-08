@@ -4,14 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ang Helper</title>
-
-  <!-- Leaflet 지도 라이브러리 (무료, API 키 불필요) -->
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-  />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
   <style>
     :root {
       --bg: #f5f7fa;
@@ -19,25 +13,17 @@
       --text: #1f2937;
       --muted: #6b7280;
       --primary: #2563eb;
-      --primary-dark: #1d4ed8;
       --border: #e5e7eb;
       --accent-bg: #eff6ff;
     }
-
-    * {
-      box-sizing: border-box;
-      scroll-behavior: smooth;
-    }
-
+    * { box-sizing: border-box; scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
     }
-
-    /* 상단 네비게이션 바 */
     header {
       position: sticky;
       top: 0;
@@ -46,7 +32,6 @@
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
     }
-
     .nav-container {
       max-width: 960px;
       margin: 0 auto;
@@ -57,20 +42,8 @@
       gap: 12px;
       flex-wrap: wrap;
     }
-
-    .brand {
-      font-weight: 800;
-      font-size: 1.05rem;
-      color: var(--text);
-      text-decoration: none;
-    }
-
-    nav {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
+    .brand { font-weight: 800; font-size: 1.05rem; color: var(--text); text-decoration: none; }
+    nav { display: flex; gap: 8px; flex-wrap: wrap; }
     nav a {
       text-decoration: none;
       color: var(--text);
@@ -79,46 +52,24 @@
       padding: 7px 12px;
       border-radius: 8px;
       background: #f3f4f6;
-      transition: background 0.15s, color 0.15s;
     }
-
-    nav a:hover {
-      background: var(--primary);
-      color: #fff;
-    }
-
-    main {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 24px 16px 60px;
-    }
-
-    /* 메인 히어로 영역 */
-    .hero {
+    nav a:hover { background: var(--primary); color: #fff; }
+    main { max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; }
+    .hero, section.panel {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 28px 24px;
+      padding: 24px;
       margin-bottom: 28px;
     }
-
-    .hero h1 {
-      margin: 0 0 8px;
-      font-size: 1.55rem;
-    }
-
-    .hero p {
-      margin: 0 0 20px;
-      color: var(--muted);
-      font-size: 0.95rem;
-    }
-
+    section.panel { scroll-margin-top: 76px; }
+    .hero h1 { margin: 0 0 8px; font-size: 1.55rem; }
+    .hero p { margin: 0 0 20px; color: var(--muted); font-size: 0.95rem; }
     .quick-menu {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
     }
-
     .menu-card {
       display: block;
       text-decoration: none;
@@ -127,36 +78,10 @@
       border-radius: 12px;
       padding: 16px;
       background: #fafafa;
-      transition: transform 0.15s, border-color 0.15s, background 0.15s;
     }
-
-    .menu-card:hover {
-      transform: translateY(-2px);
-      border-color: var(--primary);
-      background: var(--accent-bg);
-    }
-
-    .menu-card strong {
-      display: block;
-      font-size: 1.02rem;
-      margin-bottom: 4px;
-    }
-
-    .menu-card span {
-      font-size: 0.86rem;
-      color: var(--muted);
-    }
-
-    /* 각 섹션 공통 */
-    section.panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 24px;
-      margin-bottom: 28px;
-      scroll-margin-top: 76px;
-    }
-
+    .menu-card:hover { border-color: var(--primary); background: var(--accent-bg); }
+    .menu-card strong { display: block; font-size: 1.02rem; margin-bottom: 4px; }
+    .menu-card span { font-size: 0.86rem; color: var(--muted); }
     .section-header {
       display: flex;
       align-items: center;
@@ -167,24 +92,9 @@
       border-bottom: 1px solid var(--border);
       padding-bottom: 12px;
     }
-
-    .section-header h2 {
-      margin: 0;
-      font-size: 1.25rem;
-    }
-
-    .header-actions {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    .status-text {
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
-
+    .section-header h2 { margin: 0; font-size: 1.25rem; }
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .status-text { font-size: 0.82rem; color: var(--muted); }
     .refresh-btn {
       border: 1px solid #d1d5db;
       background: #fff;
@@ -195,32 +105,15 @@
       font-weight: 600;
       cursor: pointer;
     }
-
-    .refresh-btn:hover {
-      border-color: var(--primary);
-      color: var(--primary);
-    }
-
-    /* 계산기 입력 그리드 */
+    .refresh-btn:hover { border-color: var(--primary); color: var(--primary); }
     .input-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 12px;
       margin-bottom: 18px;
     }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-
-    .field label {
-      font-size: 0.85rem;
-      font-weight: 700;
-      color: #374151;
-    }
-
+    .field { display: flex; flex-direction: column; gap: 6px; }
+    .field label { font-size: 0.85rem; font-weight: 700; color: #374151; }
     .field input {
       padding: 10px 12px;
       border: 1px solid #d1d5db;
@@ -228,44 +121,21 @@
       font-size: 1rem;
       font-weight: 600;
     }
-
-    .field input:focus {
-      outline: none;
-      border-color: var(--primary);
-    }
-
-    .field input[readonly] {
-      background: #f3f4f6;
-      color: #374151;
-    }
-
-    /* 비교 결과 박스 */
+    .field input:focus { outline: none; border-color: var(--primary); }
     .result-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
       margin-bottom: 14px;
     }
-
     .result-box {
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px 16px;
       background: #f9fafb;
     }
-
-    .result-box .label {
-      font-size: 0.84rem;
-      color: var(--muted);
-      margin-bottom: 4px;
-    }
-
-    .result-box .value {
-      font-size: 1.25rem;
-      font-weight: 800;
-      color: var(--text);
-    }
-
+    .result-box .label { font-size: 0.84rem; color: var(--muted); margin-bottom: 4px; }
+    .result-box .value { font-size: 1.25rem; font-weight: 800; color: var(--text); }
     .banner {
       padding: 14px 16px;
       border-radius: 10px;
@@ -275,281 +145,8 @@
       font-weight: 700;
       font-size: 0.98rem;
     }
-
-    .formula-note {
-      margin-top: 12px;
-      font-size: 0.8rem;
-      color: var(--muted);
-    }
-
-    /* 지도 영역 */
-    #map {
-      width: 100%;
-      height: 420px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      z-index: 1;
-    }
-
-    .place-buttons {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 12px;
-    }
-
+    .formula-note { margin-top: 12px; font-size: 0.8rem; color: var(--muted); }
+    #map { width: 100%; height: 420px; border-radius: 12px; border: 1px solid var(--border); z-index: 1; }
+    .place-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
     .place-btn {
-      border: 1px solid #d1d5db;
-      background: #fff;
-      color: var(--text);
-      padding: 7px 12px;
-      border-radius: 8px;
-      font-size: 0.86rem;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .place-btn:hover {
-      border-color: var(--primary);
-      color: var(--primary);
-    }
-  </style>
-</head>
-<body>
-
-  <!-- 상단 메뉴 -->
-  <header>
-    <div class="nav-container">
-      <a href="#home" class="brand">ANG HELPER</a>
-      <nav>
-        <a href="#home">메인</a>
-        <a href="#calculator">환율 계산기</a>
-        <a href="#map-section">지도</a>
-      </nav>
-    </div>
-  </header>
-
-  <main>
-    <!-- 메인 페이지 영역 -->
-    <section id="home" class="hero">
-      <h1>메인 페이지</h1>
-      <p>원하는 항목을 선택하면 해당 기능으로 바로 이동합니다.</p>
-      <div class="quick-menu">
-        <a href="#calculator" class="menu-card">
-          <strong>1. 환율 계산기</strong>
-          <span>할머니 환전 vs 트래블로그 만 페소 기준 비교</span>
-        </a>
-        <a href="#map-section" class="menu-card">
-          <strong>2. 지도</strong>
-          <span>주요 위치 핀 확인 및 이동</span>
-        </a>
-      </div>
-    </section>
-
-    <!-- 환율 계산기 섹션 -->
-    <section id="calculator" class="panel">
-      <div class="section-header">
-        <h2>환율 계산기</h2>
-        <div class="header-actions">
-          <span class="status-text" id="rateStatus">환율 불러오는 중...</span>
-          <button type="button" class="refresh-btn" id="refreshRateBtn">환율 새로고침</button>
-        </div>
-      </div>
-
-      <div class="input-grid">
-        <div class="field">
-          <label for="usdRate">달러환율</label>
-          <input type="number" id="usdRate" step="0.01" value="1322.3" />
-        </div>
-        <div class="field">
-          <label for="prefRate">90프로우대</label>
-          <input type="number" id="prefRate" step="0.01" value="1324.61" readonly />
-        </div>
-        <div class="field">
-          <label for="phpRate">페소환율</label>
-          <input type="number" id="phpRate" step="0.01" value="20.63" />
-        </div>
-        <div class="field">
-          <label for="grandmaRate">할머니환율</label>
-          <input type="number" id="grandmaRate" step="0.01" value="63.9" />
-        </div>
-      </div>
-
-      <div class="result-grid">
-        <div class="result-box">
-          <div class="label">만 페소 당 · 할머니환전</div>
-          <div class="value" id="grandmaResult">- 원</div>
-        </div>
-        <div class="result-box">
-          <div class="label">만 페소 당 · 트래블로그</div>
-          <div class="value" id="travelogResult">- 원</div>
-        </div>
-      </div>
-
-      <div class="banner" id="diffBanner">계산 중...</div>
-
-      <div class="formula-note" id="rateBaseTimeNote">
-        * 환율 기준 시간: 확인 중... · 해외 갱신 데이터 기준이므로 하나은행 고시 환율과 1~3원 정도의 오차가 존재합니다.
-      </div>
-    </section>
-
-    <!-- 지도 섹션 -->
-    <section id="map-section" class="panel">
-      <div class="section-header">
-        <h2>지도</h2>
-        <span class="status-text">OpenStreetMap + Leaflet</span>
-      </div>
-
-      <div class="place-buttons" id="placeButtons"></div>
-      <div id="map"></div>
-    </section>
-  </main>
-
-  <script>
-    const usdInput = document.getElementById("usdRate");
-    const prefInput = document.getElementById("prefRate");
-    const phpInput = document.getElementById("phpRate");
-    const grandmaInput = document.getElementById("grandmaRate");
-    const rateStatus = document.getElementById("rateStatus");
-    const rateBaseTimeNote = document.getElementById("rateBaseTimeNote");
-
-    function formatNum(num, decimals = 0) {
-      if (!isFinite(num)) return "-";
-      return num.toLocaleString("ko-KR", {
-        minimumFractionDigits: decimals,
-        maximumFractionDigits: decimals
-      });
-    }
-
-    function formatKstDateTime(dateObj) {
-      const kstStr = dateObj.toLocaleString("ko-KR", {
-        timeZone: "Asia/Seoul",
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: false
-      });
-      return `${kstStr} (KST)`;
-    }
-
-    // 달러환율 변경 시 90프로우대(달러환율 * 1.00175) 자동 갱신
-    function updatePrefRate() {
-      const usd = parseFloat(usdInput.value) || 0;
-      const pref = usd * 1.00175;
-      prefInput.value = pref > 0 ? pref.toFixed(2) : "";
-    }
-
-    function calculateExchange() {
-      updatePrefRate();
-
-      const prefRate = parseFloat(prefInput.value) || 0;
-      const phpRate = parseFloat(phpInput.value) || 0;
-      const grandmaRate = parseFloat(grandmaInput.value) || 0;
-
-      const targetPeso = 10000;
-      const grandmaCost = grandmaRate > 0 ? (targetPeso / grandmaRate) * prefRate : 0;
-      const travelogCost = targetPeso * phpRate;
-
-      document.getElementById("grandmaResult").textContent = `${formatNum(grandmaCost, 2)} 원`;
-      document.getElementById("travelogResult").textContent = `${formatNum(travelogCost, 0)} 원`;
-
-      const diff = Math.abs(grandmaCost - travelogCost);
-      const banner = document.getElementById("diffBanner");
-
-      if (grandmaCost === 0 || travelogCost === 0) {
-        banner.textContent = "환율 값을 입력해 주세요.";
-        return;
-      }
-
-      if (travelogCost < grandmaCost) {
-        banner.textContent = `트래블로그가 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
-      } else if (grandmaCost < travelogCost) {
-        banner.textContent = `할머니환전이 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
-      } else {
-        banner.textContent = "두 방식의 만페소당 비용이 동일합니다.";
-      }
-    }
-
-    // 1번 방식: 해외 통화 피드 우선 조회 + 백업 피드 연동
-    async function fetchLiveRates() {
-      rateStatus.textContent = "환율 조회 중...";
-      try {
-        let krwPerUsd = null;
-        let phpPerUsd = null;
-        let baseDate = new Date();
-        let sourceLabel = "해외 피드(jsDelivr)";
-
-        try {
-          const primaryRes = await fetch(
-            "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json"
-          );
-          if (!primaryRes.ok) throw new Error("Primary feed failed");
-          const primaryData = await primaryRes.json();
-
-          krwPerUsd = primaryData?.usd?.krw;
-          phpPerUsd = primaryData?.usd?.php;
-          if (primaryData?.date) {
-            baseDate = new Date(`${primaryData.date}T00:00:00Z`);
-          }
-        } catch (primaryErr) {
-          const fallbackRes = await fetch("https://open.er-api.com/v6/latest/USD");
-          if (!fallbackRes.ok) throw new Error("Fallback feed failed");
-          const fallbackData = await fallbackRes.json();
-
-          krwPerUsd = fallbackData?.rates?.KRW;
-          phpPerUsd = fallbackData?.rates?.PHP;
-          if (fallbackData?.time_last_update_utc) {
-            baseDate = new Date(fallbackData.time_last_update_utc);
-          }
-          sourceLabel = "해외 피드(ER-API)";
-        }
-
-        if (krwPerUsd && phpPerUsd) {
-          const krwPerPhp = krwPerUsd / phpPerUsd;
-
-          usdInput.value = Number(krwPerUsd).toFixed(2);
-          phpInput.value = Number(krwPerPhp).toFixed(2);
-
-          const baseTimeText = formatKstDateTime(baseDate);
-          const fetchedTimeText = formatKstDateTime(new Date());
-
-          rateStatus.textContent = `고시 기준: ${baseTimeText}`;
-          rateBaseTimeNote.textContent = `* 환율 기준 시간: ${baseTimeText} (조회: ${fetchedTimeText}, ${sourceLabel}) · 아래 기준은 해외 갱신 데이터이므로 하나은행 고시 환율과 1~3원 정도의 오차가 존재합니다.`;
-        } else {
-          throw new Error("환율 데이터 누락");
-        }
-      } catch (err) {
-        rateStatus.textContent = "조회 실패 (기본값 사용)";
-        rateBaseTimeNote.textContent = "* 환율 기준 시간: 자동 조회 실패로 기본값이 표시되었습니다 · 해외 갱신 데이터 기준이므로 하나은행 고시 환율과 1~3원 정도의 오차가 존재합니다.";
-      }
-      calculateExchange();
-    }
-
-    [usdInput, phpInput, grandmaInput].forEach((el) => {
-      el.addEventListener("input", calculateExchange);
-    });
-
-    document.getElementById("refreshRateBtn").addEventListener("click", fetchLiveRates);
-
-    // 페이지 열릴 때 자동 실행
-    fetchLiveRates();
-
-    // 지도 로직
-    const places = [
-      {
-        name: "앙헬레스 중심 (예시)",
-        lat: 15.145,
-        lng: 120.5887,
-        desc: "좌표를 원하는 위치로 변경해 사용하세요."
-      },
-      {
-        name: "클라크 국제공항 (예시)",
-        lat: 15.1858,
-        lng: 120.56,
-        desc: "공항 위치 핀 예시입니다."
-      }
-    ];
-
-    const map = L.map("map").setView([places[0].lat, places[0].lng], 13);
+      border: 1px solid #d1
