@@ -1,13 +1,11 @@
 // api/flight-status.js (Vercel Serverless Function)
 const CACHE_TTL_MS = 45 * 1000;
-const OPENSKY_TTL_MS = 20 * 1000;
 const memoryCache = new Map();
-let openSkyCache = { savedAt: 0, states: null, error: null };
 
 function normalizeAircraft(ac, source) {
   if (!ac || typeof ac !== "object") return null;
-  const lat = typeof ac.lat === "number" ? ac.lat : null;
-  const lon = typeof ac.lon === "number" ? ac.lon : null;
+  const lat = typeof ac.lat === "number" && Number.isFinite(ac.lat) ? ac.lat : null;
+  const lon = typeof ac.lon === "number" && Number.isFinite(ac.lon) ? ac.lon : null;
   const hex = String(ac.hex || "").trim().toLowerCase();
   const callsign = String(ac.flight || "").replace(/\s+/g, "").toUpperCase();
 
@@ -39,41 +37,7 @@ function normalizeAircraft(ac, source) {
   };
 }
 
-function normalizeOpenSkyState(stateRow) {
-  if (!Array.isArray(stateRow) || stateRow.length < 10) return null;
-  const hex = String(stateRow[0] || "").trim().toLowerCase();
-  const callsign = String(stateRow[1] || "").replace(/\s+/g, "").toUpperCase();
-  const lon = typeof stateRow[5] === "number" ? stateRow[5] : null;
-  const lat = typeof stateRow[6] === "number" ? stateRow[6] : null;
-  const baroAltM = typeof stateRow[7] === "number" ? stateRow[7] : null;
-  const onGround = Boolean(stateRow[8]);
-  const velMs = typeof stateRow[9] === "number" ? stateRow[9] : null;
-
-  const altFeet = baroAltM !== null ? baroAltM / 0.3048 : null;
-  const speedKt = velMs !== null ? velMs * 1.94384 : null;
-
-  const isAirborne =
-    !onGround &&
-    lat !== null &&
-    lon !== null &&
-    ((speedKt !== null && speedKt > 35) || (altFeet !== null && altFeet > 300));
-
-  return {
-    source: "opensky",
-    icao24: hex,
-    callsign,
-    lat,
-    lon,
-    altMeters: baroAltM,
-    speedKmh: velMs !== null ? velMs * 3.6 : null,
-    altFeet,
-    speedKt,
-    isAirborne,
-    rawGround: onGround
-  };
-}
-
-async function fetchWithTimeout(url, timeoutMs = 4500) {
+async function fetchWithTimeout(url, timeoutMs = 3500) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -96,7 +60,7 @@ async function fetchFromAdsbLolByHex(hex) {
   }
   const url = `https://api.adsb.lol/v2/hex/${encodeURIComponent(cleanHex)}`;
   try {
-    const res = await fetchWithTimeout(url, 4000);
+    const res = await fetchWithTimeout(url, 3500);
     if (!res.ok) {
       return { data: null, error: `adsb.lol(hex:${cleanHex}): HTTP ${res.status}` };
     }
@@ -116,7 +80,7 @@ async function fetchFromAdsbLolByCallsign(callsign) {
   const clean = encodeURIComponent(callsign.replace(/\s+/g, "").toUpperCase());
   const url = `https://api.adsb.lol/v2/callsign/${clean}`;
   try {
-    const res = await fetchWithTimeout(url, 4000);
+    const res = await fetchWithTimeout(url, 3500);
     if (!res.ok) {
       return { data: null, error: `adsb.lol: HTTP ${res.status}` };
     }
@@ -134,50 +98,6 @@ async function fetchFromAdsbLolByCallsign(callsign) {
     const reason = err.name === "AbortError" ? "timeout" : err.message;
     return { data: null, error: `adsb.lol: ${reason}` };
   }
-}
-
-async function getOpenSkyStatesCached() {
-  const now = Date.now();
-  if (openSkyCache.states && now - openSkyCache.savedAt < OPENSKY_TTL_MS) {
-    return { states: openSkyCache.states, error: null };
-  }
-  try {
-    const res = await fetchWithTimeout("https://opensky-network.org/api/states/all", 4500);
-    if (!res.ok) {
-      const errMsg = `opensky: HTTP ${res.status}`;
-      openSkyCache = { savedAt: now, states: null, error: errMsg };
-      return { states: null, error: errMsg };
-    }
-    const json = await res.json();
-    const states = Array.isArray(json.states) ? json.states : [];
-    openSkyCache = { savedAt: now, states, error: null };
-    return { states, error: null };
-  } catch (err) {
-    const reason = err.name === "AbortError" ? "timeout" : err.message;
-    const errMsg = `opensky: ${reason}`;
-    openSkyCache = { savedAt: now, states: null, error: errMsg };
-    return { states: null, error: errMsg };
-  }
-}
-
-async function fetchFromOpenSky(aliases, hex) {
-  const { states, error } = await getOpenSkyStatesCached();
-  if (error) return { data: null, error };
-  if (!states || states.length === 0) return { data: null, error: "opensky: empty" };
-
-  const cleanHex = String(hex || "").trim().toLowerCase();
-  const targets = new Set(aliases.map((a) => a.replace(/\s+/g, "").toUpperCase()));
-
-  const matched = states.find((row) => {
-    const rowHex = String(row[0] || "").trim().toLowerCase();
-    const rowCallsign = String(row[1] || "").replace(/\s+/g, "").toUpperCase();
-    return (cleanHex && rowHex === cleanHex) || targets.has(rowCallsign);
-  });
-
-  if (!matched) {
-    return { data: null, error: "opensky: not found" };
-  }
-  return { data: normalizeOpenSkyState(matched), error: null };
 }
 
 export default async function handler(req, res) {
@@ -204,7 +124,7 @@ export default async function handler(req, res) {
   if (hex) {
     const hexResult = await fetchFromAdsbLolByHex(hex);
     if (hexResult.error) errors.push(hexResult.error);
-    if (hexResult.data) {
+    if (hexResult.data && hexResult.data.lat !== null && hexResult.data.lon !== null) {
       const payload = { statusInfo: hexResult.data, errors };
       memoryCache.set(cacheKey, { savedAt: now, payload });
       res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=30");
@@ -215,21 +135,12 @@ export default async function handler(req, res) {
   for (const alias of aliases) {
     const adsbResult = await fetchFromAdsbLolByCallsign(alias);
     if (adsbResult.error) errors.push(adsbResult.error);
-    if (adsbResult.data) {
+    if (adsbResult.data && adsbResult.data.lat !== null && adsbResult.data.lon !== null) {
       const payload = { statusInfo: adsbResult.data, errors };
       memoryCache.set(cacheKey, { savedAt: now, payload });
       res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=30");
       return res.status(200).json({ ...payload, cached: false });
     }
-  }
-
-  const skyResult = await fetchFromOpenSky(aliases, hex);
-  if (skyResult.error) errors.push(skyResult.error);
-  if (skyResult.data) {
-    const payload = { statusInfo: skyResult.data, errors };
-    memoryCache.set(cacheKey, { savedAt: now, payload });
-    res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=30");
-    return res.status(200).json({ ...payload, cached: false });
   }
 
   const payload = { statusInfo: null, errors };
