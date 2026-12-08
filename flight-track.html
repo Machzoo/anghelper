@@ -14,7 +14,7 @@
       --muted: #6b7280;
       --primary: #2563eb;
       --primary-hover: #1d4ed8;
-      --border: #e5e7eb;
+      --border: #cbd5e1;
       --row-hover: #f8faff;
     }
     * { box-sizing: border-box; }
@@ -23,120 +23,125 @@
       font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
       background: var(--bg);
       color: var(--text);
-      line-height: 1.5;
+      line-height: 1.45;
     }
     main {
-      max-width: 1020px;
+      max-width: 960px;
       margin: 0 auto;
       padding: 24px 16px 60px;
     }
     section.panel {
       background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 24px;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      padding: 22px;
       box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
     }
     h1 {
       margin: 0 0 6px;
-      font-size: 1.25rem;
+      font-size: 1.2rem;
       font-weight: 800;
-      letter-spacing: -0.01em;
     }
     .desc {
-      margin: 0 0 18px;
+      margin: 0 0 16px;
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: 0.88rem;
     }
     .table-wrap {
-      border: 1px solid var(--border);
-      border-radius: 14px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
       overflow-x: auto;
       margin-bottom: 16px;
       background: #fff;
     }
-    table {
+    table.flight-table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.92rem;
+      font-size: 0.9rem;
     }
-    th, td {
-      padding: 12px 14px;
-      border-bottom: 1px solid var(--border);
-      text-align: left;
+    table.flight-table th,
+    table.flight-table td {
+      border: 1px solid var(--border);
+      padding: 10px 12px;
+      text-align: center;
       vertical-align: middle;
-      white-space: nowrap;
     }
-    tr:last-child td {
-      border-bottom: none;
+    table.flight-table thead th {
+      background: #f1f5f9;
+      font-weight: 800;
+      color: #1e293b;
+      font-size: 0.86rem;
     }
-    tbody tr:hover {
+    table.flight-table tbody tr:hover {
       background: var(--row-hover);
     }
-    th {
-      background: #f8fafc;
-      font-weight: 700;
-      color: #374151;
-      font-size: 0.85rem;
+    .col-flight {
+      width: 15%;
+    }
+    .col-half {
+      width: 32.5%;
+    }
+    .col-map {
+      width: 20%;
     }
     .flight-code {
       display: inline-block;
-      padding: 4px 9px;
+      padding: 4px 10px;
       border-radius: 8px;
       background: #eff6ff;
-      color: #1e40af;
+      color: #1d4ed8;
       font-weight: 800;
-      font-size: 0.88rem;
-      letter-spacing: 0.02em;
+      font-size: 0.9rem;
     }
-    .airline-cell {
-      display: inline-flex;
-      align-items: center;
-      gap: 9px;
-      font-weight: 600;
-      color: #1f2937;
-    }
-    .airline-mark {
-      width: 26px;
-      height: 26px;
-      border-radius: 8px;
+    .airline-banner {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      flex-shrink: 0;
-      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+      gap: 8px;
+      font-weight: 700;
+      color: #0f172a;
     }
-    .airport-pill {
+    .airline-logo-img {
+      height: 20px;
+      max-width: 72px;
+      object-fit: contain;
+      display: inline-block;
+    }
+    .airline-fallback {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      color: #1f2937;
-      font-weight: 500;
-    }
-    .airport-code {
+      gap: 5px;
+      padding: 2px 7px;
+      border-radius: 999px;
       font-size: 0.76rem;
+      font-weight: 800;
+      background: #e2e8f0;
+      color: #1e293b;
+    }
+    .place-main {
       font-weight: 700;
-      color: #4b5563;
-      background: #f3f4f6;
-      padding: 2px 6px;
-      border-radius: 6px;
+      color: #111827;
+      font-size: 0.9rem;
+    }
+    .place-time {
+      margin-top: 3px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #475569;
     }
     .show-map-btn {
       border: 1px solid var(--primary);
       background: var(--primary);
       color: #fff;
-      padding: 7px 13px;
-      border-radius: 9px;
+      padding: 7px 14px;
+      border-radius: 8px;
       font-size: 0.84rem;
       font-weight: 700;
       cursor: pointer;
-      transition: background 0.15s ease, transform 0.1s ease;
+      white-space: nowrap;
     }
     .show-map-btn:hover {
       background: var(--primary-hover);
-    }
-    .show-map-btn:active {
-      transform: scale(0.98);
     }
     .show-map-btn:disabled {
       opacity: 0.6;
@@ -144,21 +149,21 @@
     }
     .info-box {
       display: none;
-      border: 1px solid #dbeafe;
+      border: 1px solid #bfdbfe;
       border-radius: 12px;
-      padding: 12px 15px;
+      padding: 12px 14px;
       background: #f8fbff;
-      margin-bottom: 16px;
-      font-size: 0.89rem;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
     }
     .info-box.visible {
       display: block;
     }
     #map {
       width: 100%;
-      height: 500px;
-      border-radius: 14px;
-      border: 1px solid var(--border);
+      height: 480px;
+      border-radius: 12px;
+      border: 1px solid #cbd5e1;
       z-index: 1;
     }
   </style>
@@ -172,15 +177,16 @@
       </p>
 
       <div class="table-wrap">
-        <table>
+        <table class="flight-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>편명</th>
-              <th>항공사</th>
-              <th>출발지</th>
-              <th>목적지</th>
-              <th>지도</th>
+              <th rowspan="2" class="col-flight">편명</th>
+              <th colspan="2">항공사</th>
+              <th rowspan="2" class="col-map">쇼맵</th>
+            </tr>
+            <tr>
+              <th class="col-half">출발지</th>
+              <th class="col-half">도착지</th>
             </tr>
           </thead>
           <tbody id="watchlistBody"></tbody>
@@ -193,41 +199,37 @@
   </main>
 
   <script>
-    const AIRLINE_MARKS = {
-      jinair: `
-        <span class="airline-mark" style="background:#eef2ff;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M4 15L20 7L14 18L11 14L4 15Z" fill="#4338ca"/>
-            <path d="M5 18.5H18" stroke="#e11d48" stroke-width="2.2" stroke-linecap="round"/>
-          </svg>
-        </span>`,
-      jejuair: `
-        <span class="airline-mark" style="background:#fff7ed;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M3 14.5C8 13.5 14 10 21 6.5C17.5 12.5 14.5 16 11.5 17.5L9.5 14L3 14.5Z" fill="#ea580c"/>
-          </svg>
-        </span>`,
-      koreanair: `
-        <span class="airline-mark" style="background:#eff6ff;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M12 3C7.5 7.5 5 11.5 5 15.5C5 18 7 19.5 9.5 19.5C11 19.5 12 18.8 12 18.8C12 18.8 13 19.5 14.5 19.5C17 19.5 19 18 19 15.5C19 11.5 16.5 7.5 12 3Z" fill="#1d4ed8"/>
-            <path d="M6.5 14.5C10 13.5 14 13.5 17.5 14.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
-          </svg>
-        </span>`,
-      asiana: `
-        <span class="airline-mark" style="background:#fef2f2;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M12 4L4.5 19H8.2L12 11.2L15.8 19H19.5L12 4Z" fill="#dc2626"/>
-            <path d="M14.2 14.5H18.5L20 17.5H15.6L14.2 14.5Z" fill="#9ca3af"/>
-          </svg>
-        </span>`,
-      aerok: `
-        <span class="airline-mark" style="background:#f5f3ff;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="12" cy="12" r="7.5" stroke="#6d28d9" stroke-width="2.2"/>
-            <path d="M9 14.5L16.5 9.5L13.5 16L11.5 13.5L9 14.5Z" fill="#6d28d9"/>
-          </svg>
-        </span>`
+    const AIRLINE_LOGOS = {
+      jinair: {
+        imgUrl: "https://images.airhex.com/logos/airlines/jin-air_200_200_s.png",
+        badgeBg: "#e0e7ff",
+        badgeColor: "#3730a3",
+        shortMark: "LJ"
+      },
+      jejuair: {
+        imgUrl: "https://images.airhex.com/logos/airlines/jeju-air_200_200_s.png",
+        badgeBg: "#ffedd5",
+        badgeColor: "#c2410c",
+        shortMark: "7C"
+      },
+      koreanair: {
+        imgUrl: "https://images.airhex.com/logos/airlines/korean-air_200_200_s.png",
+        badgeBg: "#dbeafe",
+        badgeColor: "#1d4ed8",
+        shortMark: "KE"
+      },
+      asiana: {
+        imgUrl: "https://images.airhex.com/logos/airlines/asiana-airlines_200_200_s.png",
+        badgeBg: "#fee2e2",
+        badgeColor: "#b91c1c",
+        shortMark: "OZ"
+      },
+      aerok: {
+        imgUrl: "https://images.airhex.com/logos/airlines/aero-k_200_200_s.png",
+        badgeBg: "#ede9fe",
+        badgeColor: "#5b21b6",
+        shortMark: "RF"
+      }
     };
 
     const WATCHLIST = [
@@ -235,71 +237,71 @@
         code: "LJ45",
         aliases: ["LJ45", "JNA45"],
         airline: "진에어",
-        markKey: "jinair",
-        originCity: "인천",
-        originCode: "ICN",
-        destCity: "클라크",
-        destCode: "CRK"
+        logoKey: "jinair",
+        origin: "인천 (ICN)",
+        depTime: "출발 21:35",
+        destination: "클라크 (CRK)",
+        arrTime: "도착 00:45"
       },
       {
         code: "7C2107",
         aliases: ["7C2107", "JJA2107"],
         airline: "제주항공",
-        markKey: "jejuair",
-        originCity: "인천",
-        originCode: "ICN",
-        destCity: "클라크",
-        destCode: "CRK"
+        logoKey: "jejuair",
+        origin: "인천 (ICN)",
+        depTime: "출발 21:40",
+        destination: "클라크 (CRK)",
+        arrTime: "도착 00:45"
       },
       {
         code: "7C2187",
         aliases: ["7C2187", "JJA2187"],
         airline: "제주항공",
-        markKey: "jejuair",
-        originCity: "인천",
-        originCode: "ICN",
-        destCity: "클라크",
-        destCode: "CRK"
+        logoKey: "jejuair",
+        origin: "인천 (ICN)",
+        depTime: "출발 20:45",
+        destination: "클라크 (CRK)",
+        arrTime: "도착 23:50"
       },
       {
         code: "KE605",
         aliases: ["KE605", "KAL605"],
         airline: "대한항공",
-        markKey: "koreanair",
-        originCity: "인천",
-        originCode: "ICN",
-        destCity: "클라크",
-        destCode: "CRK"
+        logoKey: "koreanair",
+        origin: "인천 (ICN)",
+        depTime: "출발 스케줄 확인",
+        destination: "클라크 (CRK)",
+        arrTime: "도착 스케줄 확인"
       },
       {
         code: "OZ707",
         aliases: ["OZ707", "AAR707"],
         airline: "아시아나항공",
-        markKey: "asiana",
-        originCity: "인천",
-        originCode: "ICN",
-        destCity: "클라크",
-        destCode: "CRK"
+        logoKey: "asiana",
+        origin: "인천 (ICN)",
+        depTime: "출발 22:05",
+        destination: "클라크 (CRK)",
+        arrTime: "도착 01:00"
       },
       {
         code: "RF521",
         aliases: ["RF521"],
         airline: "에어로케이",
-        markKey: "aerok",
-        originCity: "청주",
-        originCode: "CJJ",
-        destCity: "클라크",
-        destCode: "CRK"
+        logoKey: "aerok",
+        origin: "청주 (CJJ)",
+        depTime: "출발 22:00",
+        destination: "클라크 (CRK)",
+        arrTime: "도착 00:45"
       },
       {
         code: "LJ641",
         aliases: ["LJ641", "JNA641"],
         airline: "진에어",
-        markKey: "jinair",
-        originCity: "부산",
-        originCode: "PUS",
-        destCity: "클라크",
-        destCode: "CRK"
+        logoKey: "jinair",
+        origin: "부산 (PUS)",
+        depTime: "출발 22:05",
+        destination: "클라크 (CRK)",
+        arrTime: "도착 01:00"
       }
     ];
 
@@ -387,7 +389,7 @@
             if (parsed) return parsed;
           }
         } catch (_) {
-          // 다음 엔드포인트 시도
+          // 다음 소스 시도
         }
       }
       return null;
@@ -449,7 +451,7 @@
         const speedText = typeof st.speedKmh === "number" ? `${Math.round(st.speedKmh).toLocaleString()} km/h` : "-";
 
         setInfo(
-          `<strong>${item.code} (${item.airline}, ${item.originCode} → ${item.destCode}): ${phaseLabel}</strong><br>` +
+          `<strong>${item.code} (${item.airline}): ${phaseLabel}</strong><br>` +
           `<strong>좌표:</strong> ${st.lat.toFixed(4)}, ${st.lon.toFixed(4)} &nbsp;|&nbsp; ` +
           `<strong>고도:</strong> ${altText} &nbsp;|&nbsp; ` +
           `<strong>속도:</strong> ${speedText} &nbsp;|&nbsp; ` +
@@ -458,7 +460,7 @@
         );
       } else {
         setInfo(
-          `<strong>${item.code} (${item.airline}, ${item.originCode} → ${item.destCode}): ${phaseLabel}</strong><br>` +
+          `<strong>${item.code} (${item.airline}): ${phaseLabel}</strong><br>` +
           `<span style="color:#6b7280;">${summaryMessage}</span>`
         );
       }
@@ -542,35 +544,55 @@
       }
     }
 
-    WATCHLIST.forEach((item, idx) => {
+    function renderAirlineCellHtml(item) {
+      const logo = AIRLINE_LOGOS[item.logoKey] || {};
+      const fallbackHtml = `<span class="airline-fallback" style="background:${logo.badgeBg || "#e2e8f0"};color:${logo.badgeColor || "#1e293b"};">${logo.shortMark || item.code.slice(0, 2)}</span>`;
+      const imgHtml = logo.imgUrl
+        ? `<img class="airline-logo-img" src="${logo.imgUrl}" alt="${item.airline} 로고" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';">`
+        : "";
+      const hiddenFallback = logo.imgUrl
+        ? `<span class="airline-fallback" style="display:none;background:${logo.badgeBg || "#e2e8f0"};color:${logo.badgeColor || "#1e293b"};">${logo.shortMark || item.code.slice(0, 2)}</span>`
+        : fallbackHtml;
+
+      return `
+        <div class="airline-banner">
+          ${imgHtml}
+          ${hiddenFallback}
+          <span>${item.airline}</span>
+        </div>
+      `;
+    }
+
+    WATCHLIST.forEach((item) => {
       const tr = document.createElement("tr");
-      const markSvg = AIRLINE_MARKS[item.markKey] || "";
       tr.innerHTML = `
-        <td>${idx + 1}</td>
+        <td><span class="flight-code">${item.code}</span></td>
+        <td colspan="2">${renderAirlineCellHtml(item)}</td>
+        <td rowspan="2"><button type="button" class="show-map-btn">Show Map</button></td>
+      `;
+
+      const subTr = document.createElement("tr");
+      subTr.innerHTML = `
         <td><span class="flight-code">${item.code}</span></td>
         <td>
-          <div class="airline-cell">
-            ${markSvg}
-            <span>${item.airline}</span>
-          </div>
+          <div class="place-main">${item.origin}</div>
+          <div class="place-time">${item.depTime}</div>
         </td>
         <td>
-          <div class="airport-pill">
-            <span>${item.originCity}</span>
-            <span class="airport-code">${item.originCode}</span>
-          </div>
+          <div class="place-main">${item.destination}</div>
+          <div class="place-time">${item.arrTime}</div>
         </td>
-        <td>
-          <div class="airport-pill">
-            <span>${item.destCity}</span>
-            <span class="airport-code">${item.destCode}</span>
-          </div>
-        </td>
-        <td><button type="button" class="show-map-btn">Show Map</button></td>
       `;
+
+      // 편명 셀을 세로 2줄로 깔끔하게 합치기 위해 첫 줄 편명 셀에 rowspan="2" 적용
+      subTr.firstElementChild.remove();
+      tr.firstElementChild.setAttribute("rowspan", "2");
+
       const btn = tr.querySelector(".show-map-btn");
       btn.addEventListener("click", () => handleShowMap(item, btn));
+
       tbody.appendChild(tr);
+      tbody.appendChild(subTr);
     });
   </script>
 </body>
