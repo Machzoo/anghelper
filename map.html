@@ -6,6 +6,7 @@
   <title>Ang Helper - 지도</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="places.js"></script>
   <style>
     :root {
       --bg: #f5f7fa;
@@ -94,10 +95,13 @@
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
       align-items: center;
     }
     .filter-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       border: 1px solid #d1d5db;
       background: #fff;
       color: var(--text);
@@ -111,6 +115,16 @@
       background: var(--primary);
       border-color: var(--primary);
       color: #fff;
+    }
+    .filter-btn.active .filter-dot {
+      border-color: #ffffff;
+    }
+    .filter-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      border: 1px solid rgba(0, 0, 0, 0.15);
+      flex-shrink: 0;
     }
     .place-select, .place-search {
       padding: 7px 10px;
@@ -126,29 +140,6 @@
     .place-select {
       min-width: 210px;
       font-weight: 600;
-    }
-    .legend {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 10px;
-      margin-bottom: 12px;
-      font-size: 0.8rem;
-      color: #374151;
-    }
-    .legend-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      background: #f9fafb;
-      border: 1px solid var(--border);
-      padding: 3px 8px;
-      border-radius: 999px;
-    }
-    .legend-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      display: inline-block;
     }
     #map {
       width: 100%;
@@ -180,8 +171,8 @@
       line-height: 1;
     }
     .leaflet-popup-content-wrapper {
-      width: min(800px, calc(100vw - 40px)) !important;
-      max-width: min(800px, calc(100vw - 40px)) !important;
+      width: min(500px, calc(100vw - 40px)) !important;
+      max-width: min(500px, calc(100vw - 40px)) !important;
     }
     .leaflet-popup-content {
       width: 100% !important;
@@ -238,119 +229,14 @@
           <option value="">장소 선택 후 이동</option>
         </select>
       </div>
-      <div class="legend" id="categoryLegend"></div>
 
       <div id="map"></div>
     </section>
   </main>
 
   <script>
-    const categoryStyles = {
-      "Bar": { color: "#dc2626", badge: "B" },
-      "JTV": { color: "#9333ea", badge: "J" },
-      "KTV": { color: "#1e3a8a", badge: "K" },
-      "Club": { color: "#111827", badge: "C" },
-      "노래방": { color: "#0d9488", badge: "노" },
-      "꺽정이네": { color: "#16a34a", badge: "꺽" }
-    };
-
-    const places = [
-      // 꺽정이네
-      { category: "꺽정이네", name: "꺽정이네", lat: 15.1877654, lng: 120.5493297, desc: "https://discord.gg/uMSKS7sCpT" },
-
-      // Bar
-      { category: "Bar", name: "드래곤", lat: 15.1673734, lng: 120.5888132, desc: "벌금: 5500" },
-      { category: "Bar", name: "딤플", lat: 15.1663344, lng: 120.5844886, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 낮 5000 / 밤 5000\n낮: https://naver.me/xQJbLQOp\n낮: https://discord.gg/EhNXhaJfYF\n밤: https://discord.gg/V59AWXn4P6" },
-      { category: "Bar", name: "라스베가스", lat: 15.1667136, lng: 120.5860916, desc: "오픈: 낮 11:00 AM / 밤 6:00 PM\n벌금: 5000" },
-      { category: "Bar", name: "레오파드", lat: 15.167486, lng: 120.5887813, desc: "오픈: 11:00 AM\n벌금: 4500" },
-      { category: "Bar", name: "로프티", lat: 15.1671867, lng: 120.5868769, desc: "오픈: 낮 9:00 AM / 밤 5:00 PM\n벌금: 등급제 (5500 ~ 6500)\n낮: https://t.me/+sJ8GKO2CC5kwNWQ1\n밤: https://t.me/+8UQCdwpqf2cxNjM1" },
-      { category: "Bar", name: "마돈나", lat: 15.1672912, lng: 120.5878583, desc: "오픈: 밤 5:00PM\n벌금: 등급제 (8000 ~)" },
-      { category: "Bar", name: "바나나", lat: 15.167397, lng: 120.587582, desc: "오픈: 낮 9:30 AM / 밤 5:00 PM\n벌금: 등급제 (5000 ~ 6000)\n낮: https://t.me/barnana_day/\n밤: https://band.us/band/100156496/" },
-      { category: "Bar", name: "바니바니 (영업 중단)", lat: 15.1671741, lng: 120.5893838, desc: "오픈: 낮 10:00 AM / 밤 4:00 PM\n벌금: 4000\n통합: https://discord.gg/EqnJeQtgSW" },
-      { category: "Bar", name: "바이킹", lat: 15.1673788, lng: 120.58772, desc: "오픈: 낮 9:00 AM / 밤 5:00 PM\n벌금: 등급제 (6000 ~ 7000)\n낮: https://t.me/viking0930" },
-      { category: "Bar", name: "바카라", lat: 15.1673042, lng: 120.5883284, desc: "오픈: 낮 10:00 AM / 밤 17:00 PM\n벌금: 등급제 (5500 ~ 6500)" },
-      { category: "Bar", name: "배드보이", lat: 15.1673753, lng: 120.5874942, desc: "오픈: 낮 10:00 AM / 밤 4:00 PM\n벌금: 등급제 (5000 ~ 6000)" },
-      { category: "Bar", name: "브라운슈가", lat: 15.1667447, lng: 120.5851308, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 5000\n낮: https://discord.gg/kuCKn6Rg6M\n밤: https://discord.gg/VfxsxpkwSR" },
-      { category: "Bar", name: "블리스", lat: 15.1673139, lng: 120.5885624, desc: "오픈: 4:00 PM\n벌금: 5000\n통합: https://discord.gg/6cGw3GEZN9\n통합: https://t.me/+vCZ5_P53h-RhMjk9" },
-      { category: "Bar", name: "소야", lat: 15.1668372, lng: 120.5854866, desc: "오픈: 낮 10:00 AM / 밤 4:00 PM\n벌금: 4500\n통합: https://t.me/soya_bar" },
-      { category: "Bar", name: "스카이폴", lat: 15.1672711, lng: 120.5877376, desc: "오픈: 낮 9:30 AM / 밤 5:00 PM\n벌금: 등급제 (5500 ~ 6500)\n밤: https://t.me/+PJnyh1aEW4A5ZTNl" },
-      { category: "Bar", name: "스텔라 (영업 중단)", lat: 15.1675375, lng: 120.5893534, desc: "오픈: 낮 10:00 AM / 밤 4:30 PM\n벌금: 5000\n통합: https://discord.gg/AhyWN8mjeT" },
-      { category: "Bar", name: "아카디아", lat: 15.1672524, lng: 120.588087, desc: "벌금: 등급제 (6000 ~ 7000)\n통합: https://t.me/acadia_josun" },
-      { category: "Bar", name: "어게인", lat: 15.1673052, lng: 120.5866063, desc: "오픈: 낮 12:00 PM\n벌금: 낮 6000" },
-      { category: "Bar", name: "에이스", lat: 15.1667836, lng: 120.5852609, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 5000\n통합: https://discord.gg/teF3ZvJsHm\n밤: https://t.me/+-yUBs7jWNLQzZDk1" },
-      { category: "Bar", name: "오라", lat: 15.1675093, lng: 120.5890288, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 등급제 (6000 ~ 8000)\n낮: https://band.us/n/a6a1b955Feecr\n밤: https://t.me/+qcI7v2m0Jo8xZjc1\n밤: https://discord.gg/xnxDxzhubF" },
-      { category: "Bar", name: "위스키", lat: 15.1673242, lng: 120.588608, desc: "오픈: 낮 / 밤 4:00 PM\n벌금: 등급제 (5000 ~ 6000)\n밤: https://t.me/barwhisky" },
-      { category: "Bar", name: "제이", lat: 15.1673028, lng: 120.5885034, desc: "오픈: 낮 / 밤 4:00 PM\n벌금: 등급제 (5000 ~ 6000)\n낮: https://t.me/GENESISMorning\n밤: https://band.us/n/a8aab212Fcs8K" },
-      { category: "Bar", name: "체리", lat: 15.1669438, lng: 120.5858064, desc: "오픈: 낮 10:00 AM / 밤 4:00 PM\n벌금: 등급제 (5000 ~ 6000)\n낮: https://t.me/+LCuNkeUzCIw4NWU1" },
-      { category: "Bar", name: "코스플레이", lat: 15.1672334, lng: 120.5879885, desc: "오픈: 낮 12:00 PM / 밤 4:00 PM\n벌금: 5500 - 7000" },
-      { category: "Bar", name: "클럽스카이", lat: 15.1673114, lng: 120.5866643, desc: "벌금: 5000" },
-      { category: "Bar", name: "텍사스", lat: 15.1673779, lng: 120.5889471, desc: "벌금: 4500\n통합: https://discord.gg/RM5exfjWkA" },
-      { category: "Bar", name: "티져스", lat: 15.1667861, lng: 120.5864917, desc: "통합: https://t.me/ohnanabar\n통합: https://discord.gg/HsprqbMyEc" },
-      { category: "Bar", name: "하이퀄리티", lat: 15.1673786, lng: 120.5874499, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 6000\n낮: https://t.me/+oQNPKEyVn0w4YzE9\n밤: https://t.me/+RLu2T81A3SoyNDQ1" },
-      { category: "Bar", name: "헤라", lat: 15.167178, lng: 120.5868092, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 5000\n통합: https://t.me/heragoddessbar" },
-      { category: "Bar", name: "S2 (SS에서 운영, 출근부는 S2디코)", lat: 15.1665493, lng: 120.5854827, desc: "오픈: 밤 4:30 PM\n벌금: 밤 4000\n밤: https://discord.gg/PJwrK8HneR" },
-      { category: "Bar", name: "SS", lat: 15.166805, lng: 120.5853989, desc: "오픈: 낮 9:30 AM / 밤 4:00 PM\n벌금: 4500\n통합: https://discord.gg/STumSJ8wsa" },
-      { category: "Bar", name: "온니", lat: 15.1667358, lng: 120.5850571, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 4500\n통합: https://discord.gg/7VRZTzRuus" },
-
-      // JTV
-      { category: "JTV", name: "간지3", lat: 15.1614234, lng: 120.5553892, desc: "https://t.me/kanji3jtv" },
-      { category: "JTV", name: "골드", lat: 15.1461169, lng: 120.5595228, desc: "https://t.me/LUXURYGOLDJTV" },
-      { category: "JTV", name: "루나", lat: 15.1603568, lng: 120.5571252, desc: "https://t.me/lunajtv" },
-      { category: "JTV", name: "명월", lat: 15.1591549, lng: 120.5577324, desc: "https://t.me/myeongwoljtv" },
-      { category: "JTV", name: "베네시안", lat: 15.1767706, lng: 120.521537, desc: "https://www.band.us/band/96520017/" },
-      { category: "JTV", name: "준코", lat: 15.1763605, lng: 120.5214282, desc: "https://t.me/PREMIUM_JUNCO_JTV" },
-      { category: "JTV", name: "프리미어 나인", lat: 15.1585448, lng: 120.55771, desc: "https://t.me/primiumJTV9NINE" },
-      { category: "JTV", name: "프리미엄 G", lat: 15.1602628, lng: 120.5565642, desc: "https://t.me/+pY4K03KcWJQyOGI9" },
-      { category: "JTV", name: "하루", lat: 15.1475492, lng: 120.5592079, desc: "https://t.me/Harujtv1" },
-      { category: "JTV", name: "LV Platinum", lat: 15.1604519, lng: 120.5580491, desc: "https://t.me/superlv" },
-      { category: "JTV", name: "The H", lat: 15.1471645, lng: 120.5591516, desc: "https://t.me/luxuryHjtv" },
-      { category: "JTV", name: "The W", lat: 15.1453682, lng: 120.559622, desc: "https://t.me/WHanamiLuxuryJTV" },
-
-      // KTV
-      { category: "KTV", name: "2F", lat: 15.1493279, lng: 120.5600247, desc: "첫쇼업: 3:30 PM\n벌금: 6000 / 8000\nhttps://t.me/second_floor_ktv_2F_KTV" },
-      { category: "KTV", name: "골든 (영업 중단)", lat: 15.1641608, lng: 120.5570589, desc: "첫쇼업: 3:00 PM\n벌금: 골드 7000 / 다이아 9000\nhttps://t.me/sikdo12345\nhttps://discord.gg/ecwRMnSBhV" },
-      { category: "KTV", name: "두꺼비", lat: 15.1636387, lng: 120.5561722, desc: "첫쇼업: 4:00 PM\n벌금: 두꺼비 7000 / H 8000 / S 12000\nhttps://t.me/dukoubi_KTV" },
-      { category: "KTV", name: "디올", lat: 15.1594231, lng: 120.5586289, desc: "https://t.me/diorktv" },
-      { category: "KTV", name: "로얄", lat: 15.1467739, lng: 120.5591534, desc: "첫쇼업: 3:30 PM" },
-      { category: "KTV", name: "샤넬", lat: 15.160402, lng: 120.5570913, desc: "첫쇼업: 2:30 PM\n벌금: 7000 / 10000 / 14000\nhttps://t.me/Chanel_ktv" },
-      { category: "KTV", name: "스페셜", lat: 15.1617516, lng: 120.5568716, desc: "첫쇼업: 3:00 PM\n벌금: 6000 / 8000 / 10000\nhttps://t.me/+4-24VtKp-mAzMGU1\nhttps://discord.gg/5eDPFdFMWU" },
-      { category: "KTV", name: "쏘울아이 비너스", lat: 15.148514, lng: 120.5596757, desc: "첫쇼업: 4:00 PM\n벌금: 8500 / 12000 / 16000\nhttps://t.me/+PPwF6_Wmh3ZkMWQ9" },
-      { category: "KTV", name: "알파", lat: 15.1619728, lng: 120.5586531, desc: "첫쇼업: 4:30 PM\n벌금: 레드 5500 / 블랙 6500\nhttps://t.me/alpha_gabi_tour" },
-      { category: "KTV", name: "카이", lat: 15.1658408, lng: 120.5689812, desc: "첫쇼업: 3:30 PM\n벌금: 6000 / 8000\nhttps://t.me/kayktv77" },
-      { category: "KTV", name: "텐프로", lat: 15.1605254, lng: 120.5558401, desc: "https://t.me/tenproktv" },
-      { category: "KTV", name: "포텐", lat: 15.1592278, lng: 120.5570811, desc: "첫쇼업: 3:30 PM\n벌금: 옐로우 6000 / 핑크 8000 / 블루 10000\nhttps://t.me/+qfTrGatmu74wYTA1\nhttps://discord.gg/n5QCv7rxcA" },
-      { category: "KTV", name: "프라다", lat: 15.1587537, lng: 120.5587448, desc: "첫쇼업: 3:00 PM\n벌금: 옐로우 8000 / 핑크 10000 / 화이트 12000\nhttps://t.me/+60NMPjUr5B01YmE9" },
-      { category: "KTV", name: "프랜드", lat: 15.159712, lng: 120.556742, desc: "첫쇼업: 3:00 PM\n벌금: 6500\nhttps://discord.gg/jkaJgrfSY2\nhttps://t.me/+vpGGg_whLAw5OGVl" },
-      { category: "KTV", name: "프리미엄 노블레스", lat: 15.1612926, lng: 120.555998, desc: "첫쇼업: 4:00 PM\n벌금: 골드 7000 / 블루 8000 / 빨강 12000 / 화이트(JTV) 12000\nhttps://t.me/+6wSaM_x3xso2OTc9" },
-      { category: "KTV", name: "함버거", lat: 15.1635093, lng: 120.5575554, desc: "첫쇼업: 3:30 PM\n벌금: 노랑 6000 / 파랑 7000 / 빨강 8000\nhttps://t.me/hbktvangeles888" },
-      { category: "KTV", name: "홀릭", lat: 15.1615944, lng: 120.5519183, desc: "첫쇼업: 4:00 PM\n벌금: 6500 / 7000 / 7500\nhttps://t.me/+8eJEhjnZVgJhYzY1" },
-      { category: "KTV", name: "ACE", lat: 15.1623999, lng: 120.5573148, desc: "첫쇼업: 3:00 PM\n벌금: 블랙 7000 / 실버 9000 / 골드 11000\nhttps://t.me/ACEKTVVIP" },
-
-      // Club
-      { category: "Club", name: "펜타곤", lat: 15.163756, lng: 120.5564015, desc: "https://www.facebook.com/Pentagonangeles" },
-      { category: "Club", name: "해머", lat: 15.1671123, lng: 120.5863421, desc: "https://www.facebook.com/hammersuperclub" },
-      { category: "Club", name: "메가댄스", lat: 15.1671271, lng: 120.5863361, desc: "https://www.facebook.com/MegaDanceCenter" },
-      { category: "Club", name: "스카이트랙스", lat: 15.1668602, lng: 120.5855968, desc: "https://www.facebook.com/SkytraxSuperclub" },
-      { category: "Club", name: "신마2", lat: 15.1631223, lng: 120.5907034, desc: "https://www.facebook.com/shinma2balibago" },
-      { category: "Club", name: "신마3", lat: 15.2099246, lng: 120.5784916, desc: "https://www.facebook.com/profile.php?id=100089635999031" },
-      { category: "Club", name: "C7", lat: 15.2081352, lng: 120.5794479, desc: "https://www.facebook.com/CapitoSportsBar/" },
-      { category: "Club", name: "하시엔다", lat: 15.1625058, lng: 120.5891266, desc: "https://www.facebook.com/haciendasuperclub" },
-      { category: "Club", name: "521", lat: 15.1622686, lng: 120.5549371, desc: "https://www.facebook.com/521nightclub" },
-      { category: "Club", name: "펭귄", lat: 15.1673942, lng: 120.5891918, desc: "https://www.facebook.com/profile.php?id=61558125112099" },
-      { category: "Club", name: "에코", lat: 15.1604059, lng: 120.5927372, desc: "https://www.facebook.com/echosuperclub/" },
-      { category: "Club", name: "알앤비 (라이브카페)", lat: 15.1655466, lng: 120.5601306, desc: "https://www.facebook.com/rnb.musicvenue" },
-      { category: "Club", name: "글리 (라이브카페)", lat: 15.1673119, lng: 120.589302, desc: "https://www.facebook.com/profile.php?id=61588689573756" },
-      { category: "Club", name: "블루문 (1층 라이브카페)", lat: 15.1616496, lng: 120.5561299, desc: "https://www.facebook.com/Angeles.Bluemoon?locale=ko_KR" },
-
-      // 노래방
-      { category: "노래방", name: "해운대", lat: 15.1659179, lng: 120.5858612, desc: "카테고리: 노래방" },
-      { category: "노래방", name: "블루문 (2층 노래방)", lat: 15.1616496, lng: 120.5561299, desc: "카테고리: 노래방" },
-      { category: "노래방", name: "시크릿가든 (2층 노래방)", lat: 15.1668927, lng: 120.588015, desc: "카테고리: 노래방" },
-      { category: "노래방", name: "슈퍼스타", lat: 15.1590737, lng: 120.5567753, desc: "카테고리: 노래방" },
-      { category: "노래방", name: "주몽", lat: 15.1675235, lng: 120.5891213, desc: "카테고리: 노래방" },
-      { category: "노래방", name: "따라나", lat: 15.1672679, lng: 120.5883729, desc: "카테고리: 노래방" },
-      { category: "노래방", name: "B2", lat: 15.1624408, lng: 120.5535495, desc: "카테고리: 노래방" }
-    ];
+    const safeStyles = typeof categoryStyles !== "undefined" ? categoryStyles : {};
+    const safePlaces = typeof places !== "undefined" ? places : [];
 
     function escapeHtml(str) {
       return String(str)
@@ -384,7 +270,7 @@
     }
 
     function createCategoryIcon(category) {
-      const style = categoryStyles[category] || { color: "#2563eb", badge: "•" };
+      const style = safeStyles[category] || { color: "#2563eb", badge: "•" };
       return L.divIcon({
         className: "custom-pin-wrapper",
         html: `<div class="custom-pin" style="background:${style.color};"><span>${escapeHtml(style.badge)}</span></div>`,
@@ -403,24 +289,16 @@
 
       const markerLayer = L.layerGroup().addTo(map);
       const filterContainer = document.getElementById("categoryFilters");
-      const legendContainer = document.getElementById("categoryLegend");
       const searchInput = document.getElementById("placeSearch");
       const selectEl = document.getElementById("placeSelect");
 
-      const categories = ["전체", "Bar", "JTV", "KTV", "Club", "노래방", "꺽정이네"];
+      const categories = ["전체", ...Object.keys(safeStyles)];
       let activeCategory = "전체";
       let markerMap = new Map();
 
-      Object.entries(categoryStyles).forEach(([cat, cfg]) => {
-        const item = document.createElement("span");
-        item.className = "legend-item";
-        item.innerHTML = `<span class="legend-dot" style="background:${cfg.color};"></span>${escapeHtml(cat)} (${escapeHtml(cfg.badge)})`;
-        legendContainer.appendChild(item);
-      });
-
       function renderPlaces() {
         const keyword = searchInput.value.trim().toLowerCase();
-        const filtered = places.filter((p) => {
+        const filtered = safePlaces.filter((p) => {
           const matchCat = activeCategory === "전체" || p.category === activeCategory;
           const matchText =
             !keyword ||
@@ -442,7 +320,7 @@
 
           const marker = L.marker([place.lat, place.lng], {
             icon: createCategoryIcon(place.category)
-          }).bindPopup(popupHtml, { maxWidth: 800 });
+          }).bindPopup(popupHtml, { maxWidth: 500 });
 
           marker.addTo(markerLayer);
           markerMap.set(String(idx), marker);
@@ -458,7 +336,20 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `filter-btn${cat === activeCategory ? " active" : ""}`;
-        btn.textContent = cat;
+
+        if (cat !== "전체" && safeStyles[cat]) {
+          const dot = document.createElement("span");
+          dot.className = "filter-dot";
+          dot.style.background = safeStyles[cat].color;
+          btn.appendChild(dot);
+
+          const label = document.createElement("span");
+          label.textContent = `${cat} (${safeStyles[cat].badge})`;
+          btn.appendChild(label);
+        } else {
+          btn.textContent = cat;
+        }
+
         btn.addEventListener("click", () => {
           activeCategory = cat;
           document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
