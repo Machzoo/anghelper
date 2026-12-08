@@ -389,7 +389,7 @@
       <div class="banner" id="diffBanner">계산 중...</div>
 
       <div class="formula-note" id="rateBaseTimeNote">
-        * 환율 기준 시간: 확인 중...
+        * 환율 기준 시간: 확인 중... · 해외 갱신 데이터 기준이므로 하나은행 고시 환율과 1~3원 정도의 오차가 존재합니다.
       </div>
     </section>
 
@@ -472,39 +472,57 @@
       }
     }
 
-    // 실시간 달러/페소 기준 환율 자동 조회 (무료 API)
+    // 1번 방식: 해외 통화 피드 우선 조회 + 백업 피드 연동
     async function fetchLiveRates() {
       rateStatus.textContent = "환율 조회 중...";
       try {
-        const res = await fetch("https://open.er-api.com/v6/latest/USD");
-        if (!res.ok) throw new Error("API 응답 오류");
-        const data = await res.json();
+        let krwPerUsd = null;
+        let phpPerUsd = null;
+        let baseDate = new Date();
+        let sourceLabel = "해외 피드(jsDelivr)";
 
-        const krwPerUsd = data?.rates?.KRW;
-        const phpPerUsd = data?.rates?.PHP;
+        try {
+          const primaryRes = await fetch(
+            "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json"
+          );
+          if (!primaryRes.ok) throw new Error("Primary feed failed");
+          const primaryData = await primaryRes.json();
+
+          krwPerUsd = primaryData?.usd?.krw;
+          phpPerUsd = primaryData?.usd?.php;
+          if (primaryData?.date) {
+            baseDate = new Date(`${primaryData.date}T00:00:00Z`);
+          }
+        } catch (primaryErr) {
+          const fallbackRes = await fetch("https://open.er-api.com/v6/latest/USD");
+          if (!fallbackRes.ok) throw new Error("Fallback feed failed");
+          const fallbackData = await fallbackRes.json();
+
+          krwPerUsd = fallbackData?.rates?.KRW;
+          phpPerUsd = fallbackData?.rates?.PHP;
+          if (fallbackData?.time_last_update_utc) {
+            baseDate = new Date(fallbackData.time_last_update_utc);
+          }
+          sourceLabel = "해외 피드(ER-API)";
+        }
 
         if (krwPerUsd && phpPerUsd) {
           const krwPerPhp = krwPerUsd / phpPerUsd;
 
-          usdInput.value = krwPerUsd.toFixed(2);
-          phpInput.value = krwPerPhp.toFixed(2);
-
-          const baseDate = data.time_last_update_utc
-            ? new Date(data.time_last_update_utc)
-            : new Date();
-          const fetchedAt = new Date();
+          usdInput.value = Number(krwPerUsd).toFixed(2);
+          phpInput.value = Number(krwPerPhp).toFixed(2);
 
           const baseTimeText = formatKstDateTime(baseDate);
-          const fetchedTimeText = formatKstDateTime(fetchedAt);
+          const fetchedTimeText = formatKstDateTime(new Date());
 
           rateStatus.textContent = `고시 기준: ${baseTimeText}`;
-          rateBaseTimeNote.textContent = `* 환율 고시 기준 시간: ${baseTimeText} · 페이지 조회 시간: ${fetchedTimeText}`;
+          rateBaseTimeNote.textContent = `* 환율 기준 시간: ${baseTimeText} (조회: ${fetchedTimeText}, ${sourceLabel}) · 아래 기준은 해외 갱신 데이터이므로 하나은행 고시 환율과 1~3원 정도의 오차가 존재합니다.`;
         } else {
           throw new Error("환율 데이터 누락");
         }
       } catch (err) {
         rateStatus.textContent = "조회 실패 (기본값 사용)";
-        rateBaseTimeNote.textContent = "* 환율 기준 시간: 자동 조회 실패로 기본값이 표시되었습니다.";
+        rateBaseTimeNote.textContent = "* 환율 기준 시간: 자동 조회 실패로 기본값이 표시되었습니다 · 해외 갱신 데이터 기준이므로 하나은행 고시 환율과 1~3원 정도의 오차가 존재합니다.";
       }
       calculateExchange();
     }
@@ -535,29 +553,3 @@
     ];
 
     const map = L.map("map").setView([places[0].lat, places[0].lng], 13);
-
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors",
-      maxZoom: 19
-    }).addTo(map);
-
-    const btnContainer = document.getElementById("placeButtons");
-
-    places.forEach((place) => {
-      const marker = L.marker([place.lat, place.lng])
-        .addTo(map)
-        .bindPopup(`<strong>${place.name}</strong><br>${place.desc}`);
-
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "place-btn";
-      btn.textContent = place.name;
-      btn.addEventListener("click", () => {
-        map.setView([place.lat, place.lng], 15);
-        marker.openPopup();
-      });
-      btnContainer.appendChild(btn);
-    });
-  </script>
-</body>
-</html>
