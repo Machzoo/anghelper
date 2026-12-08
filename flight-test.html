@@ -232,8 +232,8 @@
       CJJ: { lat: 36.7166, lon: 127.4991, name: "청주" },
       PUS: { lat: 35.1795, lon: 128.9382, name: "부산" },
       CRK: { lat: 15.1859, lon: 120.5600, name: "클라크" },
-      MNL: { lat: 14.5086, lon: 121.0194, name: "마닐라" },
-      HKG: { lat: 22.3080, lon: 113.9185, name: "홍콩" }
+      HKG: { lat: 22.3080, lon: 113.9185, name: "홍콩" },
+      GUM: { lat: 13.4839, lon: 144.7960, name: "괌" }
     };
 
     const AIRLINE_MARKS = {
@@ -279,7 +279,6 @@
         </span>`
     };
 
-    // 테스트 편명 MGE881은 현재 시각 기준 45분 전 이륙으로 기본 설정 (필요시 ISO 문자열로 변경 가능)
     const DEFAULT_TEST_TAKEOFF_ISO = new Date(Date.now() - 45 * 60 * 1000).toISOString();
 
     const WATCHLIST = [
@@ -379,14 +378,14 @@
         aliases: ["MGE881"],
         airline: "테스트 항공사",
         logoKey: "testflight",
-        takeoffTime: "테스트 노선 (MNL→HKG)",
-        origin: "마닐라 (MNL)",
-        originCode: "MNL",
-        destCode: "HKG",
-        durationMinutes: 135,
+        takeoffTime: "테스트 노선 (HKG→GUM)",
+        origin: "홍콩 (HKG)",
+        originCode: "HKG",
+        destCode: "GUM",
+        durationMinutes: 275,
         manualTakeoffIso: DEFAULT_TEST_TAKEOFF_ISO,
         regionGroup: "test",
-        destination: "홍콩 (HKG)",
+        destination: "괌 (GUM)",
         isTest: true
       }
     ];
@@ -407,7 +406,7 @@
       diagBox.textContent = diagLines.join("\n");
     }
 
-    const map = L.map("map").setView([15.185, 120.56], 6);
+    const map = L.map("map").setView([17.5, 129.0], 4);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19
@@ -597,7 +596,6 @@
         }).bindTooltip(`${item.destCode} (${end.name})`).addTo(trackLayer);
       }
 
-      // 1순위: 실제 ADS-B 좌표가 유효하게 잡힌 경우 덮어쓰기
       const hasLiveCoord = Boolean(
         st &&
         typeof st.lat === "number" &&
@@ -606,7 +604,6 @@
         Number.isFinite(st.lon)
       );
 
-      // 2순위(기본): 이륙 시각(ATD) + 비행시간 기준 예상 도착(ETA) 및 진행률(%) 좌표
       const estimatedPos = (start && end && est.hasSchedule)
         ? interpolateGreatCircle(start, end, est.progress)
         : null;
