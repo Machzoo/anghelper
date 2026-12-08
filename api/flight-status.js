@@ -1,6 +1,8 @@
 // api/flight-status.js (Vercel Serverless Function)
 const CACHE_TTL_MS = 45 * 1000;
+const OPENSKY_TTL_MS = 20 * 1000;
 const memoryCache = new Map();
+let openSkyCache = { savedAt: 0, states: null, error: null };
 
 function normalizeAircraft(ac, source) {
   if (!ac || typeof ac !== "object") return null;
@@ -71,16 +73,27 @@ function normalizeOpenSkyState(stateRow) {
   };
 }
 
-async function fetchFromAdsbLol(callsign) {
-  const clean = encodeURIComponent(callsign.replace(/\s+/g, "").toUpperCase());
-  const url = `https://api.adsb.lol/v2/callsign/${clean}`;
+async function fetchWithTimeout(url, timeoutMs = 4500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
+    return await fetch(url, {
+      signal: controller.signal,
       headers: {
         "Accept": "application/json",
         "User-Agent": "anghelper-flight-tracker/1.0"
       }
     });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchFromAdsbLol(callsign) {
+  const clean = encodeURIComponent(callsign.replace(/\s+/g, "").toUpperCase());
+  const url = `https://api.adsb.lol/v2/callsign/${clean}`;
+  try {
+    const res = await fetchWithTimeout(url, 4000);
     if (!res.ok) {
       return { data: null, error: `adsb.lol: HTTP ${res.status}` };
     }
@@ -95,35 +108,48 @@ async function fetchFromAdsbLol(callsign) {
     );
     return { data: normalizeAircraft(exact || list[0], "adsb.lol"), error: null };
   } catch (err) {
-    return { data: null, error: `adsb.lol: ${err.message}` };
+    const reason = err.name === "AbortError" ? "timeout" : err.message;
+    return { data: null, error: `adsb.lol: ${reason}` };
   }
 }
 
-async function fetchFromOpenSky(callsign) {
-  const target = callsign.replace(/\s+/g, "").toUpperCase();
-  const url = "https://opensky-network.org/api/states/all";
+async function getOpenSkyStatesCached() {
+  const now = Date.now();
+  if (openSkyCache.states && now - openSkyCache.savedAt < OPENSKY_TTL_MS) {
+    return { states: openSkyCache.states, error: null };
+  }
   try {
-    const res = await fetch(url, {
-      headers: {
-        "Accept": "application/json",
-        "User-Agent": "anghelper-flight-tracker/1.0"
-      }
-    });
+    const res = await fetchWithTimeout("https://opensky-network.org/api/states/all", 4500);
     if (!res.ok) {
-      return { data: null, error: `opensky: HTTP ${res.status}` };
+      const errMsg = `opensky: HTTP ${res.status}`;
+      openSkyCache = { savedAt: now, states: null, error: errMsg };
+      return { states: null, error: errMsg };
     }
     const json = await res.json();
     const states = Array.isArray(json.states) ? json.states : [];
-    const matched = states.find(
-      (row) => String(row[1] || "").replace(/\s+/g, "").toUpperCase() === target
-    );
-    if (!matched) {
-      return { data: null, error: "opensky: not found" };
-    }
-    return { data: normalizeOpenSkyState(matched), error: null };
+    openSkyCache = { savedAt: now, states, error: null };
+    return { states, error: null };
   } catch (err) {
-    return { data: null, error: `opensky: ${err.message}` };
+    const reason = err.name === "AbortError" ? "timeout" : err.message;
+    const errMsg = `opensky: ${reason}`;
+    openSkyCache = { savedAt: now, states: null, error: errMsg };
+    return { states: null, error: errMsg };
   }
+}
+
+async function fetchFromOpenSky(aliases) {
+  const { states, error } = await getOpenSkyStatesCached();
+  if (error) return { data: null, error };
+  if (!states || states.length === 0) return { data: null, error: "opensky: empty" };
+
+  const targets = new Set(aliases.map((a) => a.replace(/\s+/g, "").toUpperCase()));
+  const matched = states.find((row) =>
+    targets.has(String(row[1] || "").replace(/\s+/g, "").toUpperCase())
+  );
+  if (!matched) {
+    return { data: null, error: "opensky: not found" };
+  }
+  return { data: normalizeOpenSkyState(matched), error: null };
 }
 
 export default async function handler(req, res) {
@@ -156,16 +182,13 @@ export default async function handler(req, res) {
     }
   }
 
-  // adsb.lol에서 못 찾은 경우 OpenSky states/all로 1회 백업 확인
-  for (const alias of aliases) {
-    const skyResult = await fetchFromOpenSky(alias);
-    if (skyResult.error) errors.push(skyResult.error);
-    if (skyResult.data) {
-      const payload = { statusInfo: skyResult.data, errors };
-      memoryCache.set(cacheKey, { savedAt: now, payload });
-      res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=30");
-      return res.status(200).json({ ...payload, cached: false });
-    }
+  const skyResult = await fetchFromOpenSky(aliases);
+  if (skyResult.error) errors.push(skyResult.error);
+  if (skyResult.data) {
+    const payload = { statusInfo: skyResult.data, errors };
+    memoryCache.set(cacheKey, { savedAt: now, payload });
+    res.setHeader("Cache-Control", "s-maxage=30, stale-while-revalidate=30");
+    return res.status(200).json({ ...payload, cached: false });
   }
 
   const payload = { statusInfo: null, errors };
