@@ -76,10 +76,10 @@
       background: var(--row-hover);
     }
     .col-flight {
-      width: 15%;
+      width: 16%;
     }
     .col-half {
-      width: 32.5%;
+      width: 32%;
     }
     .col-map {
       width: 20%;
@@ -92,6 +92,12 @@
       color: #1d4ed8;
       font-weight: 800;
       font-size: 0.9rem;
+    }
+    .takeoff-time {
+      margin-top: 5px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #475569;
     }
     .airline-banner {
       display: inline-flex;
@@ -121,13 +127,7 @@
     .place-main {
       font-weight: 700;
       color: #111827;
-      font-size: 0.9rem;
-    }
-    .place-time {
-      margin-top: 3px;
-      font-size: 0.8rem;
-      font-weight: 600;
-      color: #475569;
+      font-size: 0.92rem;
     }
     .show-map-btn {
       border: 1px solid var(--primary);
@@ -146,6 +146,24 @@
     .show-map-btn:disabled {
       opacity: 0.6;
       cursor: not-allowed;
+    }
+    .status-badge {
+      display: inline-block;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .status-before {
+      background: #f1f5f9;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+    }
+    .status-landed {
+      background: #fef3c7;
+      color: #92400e;
+      border: 1px solid #fcd34d;
     }
     .info-box {
       display: none;
@@ -173,7 +191,7 @@
     <section class="panel">
       <h1>관심 편명 7개 비행 상태 및 항적 조회</h1>
       <p class="desc">
-        <strong>Show Map</strong>을 누르면 비행 상태를 확인하고, 이륙 전·비행 중·착륙 여부를 안내하며 항적을 표시합니다.
+        이륙 중일 때만 <strong>Show Map</strong> 버튼이 나타나며, 이륙 전에는 <strong>이륙 전</strong>, 착륙 후에는 <strong>착륙</strong>으로 표시됩니다.
       </p>
 
       <div class="table-wrap">
@@ -238,76 +256,70 @@
         aliases: ["LJ45", "JNA45"],
         airline: "진에어",
         logoKey: "jinair",
+        takeoffTime: "이륙 21:35",
         origin: "인천 (ICN)",
-        depTime: "출발 21:35",
-        destination: "클라크 (CRK)",
-        arrTime: "도착 00:45"
+        destination: "클라크 (CRK)"
       },
       {
         code: "7C2107",
         aliases: ["7C2107", "JJA2107"],
         airline: "제주항공",
         logoKey: "jejuair",
+        takeoffTime: "이륙 21:40",
         origin: "인천 (ICN)",
-        depTime: "출발 21:40",
-        destination: "클라크 (CRK)",
-        arrTime: "도착 00:45"
+        destination: "클라크 (CRK)"
       },
       {
         code: "7C2187",
         aliases: ["7C2187", "JJA2187"],
         airline: "제주항공",
         logoKey: "jejuair",
+        takeoffTime: "이륙 20:45",
         origin: "인천 (ICN)",
-        depTime: "출발 20:45",
-        destination: "클라크 (CRK)",
-        arrTime: "도착 23:50"
+        destination: "클라크 (CRK)"
       },
       {
         code: "KE605",
         aliases: ["KE605", "KAL605"],
         airline: "대한항공",
         logoKey: "koreanair",
+        takeoffTime: "이륙 시간 확인",
         origin: "인천 (ICN)",
-        depTime: "출발 스케줄 확인",
-        destination: "클라크 (CRK)",
-        arrTime: "도착 스케줄 확인"
+        destination: "클라크 (CRK)"
       },
       {
         code: "OZ707",
         aliases: ["OZ707", "AAR707"],
         airline: "아시아나항공",
         logoKey: "asiana",
+        takeoffTime: "이륙 22:05",
         origin: "인천 (ICN)",
-        depTime: "출발 22:05",
-        destination: "클라크 (CRK)",
-        arrTime: "도착 01:00"
+        destination: "클라크 (CRK)"
       },
       {
         code: "RF521",
         aliases: ["RF521"],
         airline: "에어로케이",
         logoKey: "aerok",
+        takeoffTime: "이륙 22:00",
         origin: "청주 (CJJ)",
-        depTime: "출발 22:00",
-        destination: "클라크 (CRK)",
-        arrTime: "도착 00:45"
+        destination: "클라크 (CRK)"
       },
       {
         code: "LJ641",
         aliases: ["LJ641", "JNA641"],
         airline: "진에어",
         logoKey: "jinair",
+        takeoffTime: "이륙 22:05",
         origin: "부산 (PUS)",
-        depTime: "출발 22:05",
-        destination: "클라크 (CRK)",
-        arrTime: "도착 01:00"
+        destination: "클라크 (CRK)"
       }
     ];
 
-    const STATE_CACHE_MS = 45 * 1000;
+    const STATE_POLL_MS = 45 * 1000;
     const TRACK_CACHE_MS = 90 * 1000;
     const flightStore = {};
+    const actionCells = {};
 
     const tbody = document.getElementById("watchlistBody");
     const infoBox = document.getElementById("flightInfoBox");
@@ -410,18 +422,37 @@
       return await res.json();
     }
 
-    function getPhaseLabel(record) {
-      const st = record.statusInfo;
-      if (st && st.isAirborne) return "비행 중";
-      const hasHistory = Boolean(record.hasEverAirborne) || (Array.isArray(record.coords) && record.coords.length > 0);
-      return hasHistory ? "착륙했습니다." : "이륙 전입니다.";
+    function getFlightPhase(record) {
+      const st = record?.statusInfo;
+      if (st && st.isAirborne) return "airborne";
+      const hasHistory = Boolean(record?.hasEverAirborne) || (Array.isArray(record?.coords) && record.coords.length > 0);
+      return hasHistory ? "landed" : "before";
+    }
+
+    function renderActionCell(item) {
+      const td = actionCells[item.code];
+      if (!td) return;
+
+      const record = flightStore[item.code] || {};
+      const phase = getFlightPhase(record);
+
+      if (phase === "airborne") {
+        td.innerHTML = `<button type="button" class="show-map-btn">Show Map</button>`;
+        const btn = td.querySelector(".show-map-btn");
+        btn.addEventListener("click", () => handleShowMap(item, btn));
+      } else if (phase === "landed") {
+        td.innerHTML = `<span class="status-badge status-landed">착륙</span>`;
+      } else {
+        td.innerHTML = `<span class="status-badge status-before">이륙 전</span>`;
+      }
     }
 
     function renderResult(item, record, summaryMessage) {
       trackLayer.clearLayers();
       const coords = record.coords || [];
       const st = record.statusInfo;
-      const phaseLabel = getPhaseLabel(record);
+      const phase = getFlightPhase(record);
+      const phaseText = phase === "airborne" ? "비행 중" : (phase === "landed" ? "착륙" : "이륙 전");
 
       if (coords.length > 0) {
         const polyline = L.polyline(coords, {
@@ -451,7 +482,7 @@
         const speedText = typeof st.speedKmh === "number" ? `${Math.round(st.speedKmh).toLocaleString()} km/h` : "-";
 
         setInfo(
-          `<strong>${item.code} (${item.airline}): ${phaseLabel}</strong><br>` +
+          `<strong>${item.code} (${item.airline}): ${phaseText}</strong><br>` +
           `<strong>좌표:</strong> ${st.lat.toFixed(4)}, ${st.lon.toFixed(4)} &nbsp;|&nbsp; ` +
           `<strong>고도:</strong> ${altText} &nbsp;|&nbsp; ` +
           `<strong>속도:</strong> ${speedText} &nbsp;|&nbsp; ` +
@@ -460,10 +491,47 @@
         );
       } else {
         setInfo(
-          `<strong>${item.code} (${item.airline}): ${phaseLabel}</strong><br>` +
+          `<strong>${item.code} (${item.airline}): ${phaseText}</strong><br>` +
           `<span style="color:#6b7280;">${summaryMessage}</span>`
         );
       }
+    }
+
+    async function refreshSingleFlightStatus(item, force = false) {
+      const now = Date.now();
+      const prev = flightStore[item.code] || {
+        icao24: "",
+        statusInfo: null,
+        coords: [],
+        hasEverAirborne: false,
+        stateCheckedAt: 0,
+        trackFetchedAt: 0
+      };
+
+      if (!force && prev.stateCheckedAt && (now - prev.stateCheckedAt) < STATE_POLL_MS) {
+        renderActionCell(item);
+        return prev;
+      }
+
+      const freshStatus = await checkAirborneStatus(item.aliases);
+      let statusInfo = prev.statusInfo;
+      if (freshStatus) {
+        statusInfo = freshStatus;
+      } else if (prev.statusInfo) {
+        statusInfo = { ...prev.statusInfo, isAirborne: false };
+      }
+
+      const nextRecord = {
+        ...prev,
+        icao24: (statusInfo?.icao24 || prev.icao24 || "").toLowerCase(),
+        statusInfo,
+        hasEverAirborne: Boolean(prev.hasEverAirborne || statusInfo?.isAirborne),
+        stateCheckedAt: Date.now()
+      };
+
+      flightStore[item.code] = nextRecord;
+      renderActionCell(item);
+      return nextRecord;
     }
 
     async function handleShowMap(item, btn) {
@@ -472,75 +540,46 @@
       btn.textContent = "확인 중...";
 
       try {
+        const rec = await refreshSingleFlightStatus(item, true);
+        const phase = getFlightPhase(rec);
+
+        if (phase !== "airborne") {
+          renderResult(
+            item,
+            rec,
+            phase === "landed" ? "착륙 상태입니다." : "이륙 전 상태입니다."
+          );
+          return;
+        }
+
         const now = Date.now();
-        const prev = flightStore[item.code] || {
-          icao24: "",
-          statusInfo: null,
-          coords: [],
-          hasEverAirborne: false,
-          stateCheckedAt: 0,
-          trackFetchedAt: 0
-        };
-
-        let statusInfo = prev.statusInfo;
-        if (!prev.stateCheckedAt || (now - prev.stateCheckedAt) >= STATE_CACHE_MS) {
-          setInfo(`<strong>${item.code}</strong> 상태 확인 중...`);
-          const freshStatus = await checkAirborneStatus(item.aliases);
-          if (freshStatus) {
-            statusInfo = freshStatus;
-          } else if (prev.statusInfo) {
-            statusInfo = { ...prev.statusInfo, isAirborne: false };
-          }
-          prev.stateCheckedAt = now;
-        }
-
-        const icao24 = (statusInfo?.icao24 || prev.icao24 || "").toLowerCase();
-        prev.icao24 = icao24;
-        prev.statusInfo = statusInfo;
-
-        if (statusInfo && statusInfo.isAirborne) {
-          prev.hasEverAirborne = true;
-        }
-
-        if (!statusInfo || !statusInfo.isAirborne) {
-          flightStore[item.code] = prev;
-          const hasHistory = prev.hasEverAirborne || (prev.coords && prev.coords.length > 0);
-          const msg = hasHistory
-            ? "착륙했습니다. (누적된 항적만 표시합니다.)"
-            : "이륙 전입니다.";
-          renderResult(item, prev, msg);
+        if (!rec.icao24) {
+          renderResult(item, rec, "비행 중이나 기체 식별 정보를 찾지 못해 항적을 조회하지 못했습니다.");
           return;
         }
 
-        if (!icao24) {
-          flightStore[item.code] = prev;
-          renderResult(item, prev, "비행 중이나 기체 식별 정보를 찾지 못해 항적을 조회하지 못했습니다.");
-          return;
-        }
-
-        if (!prev.trackFetchedAt || (now - prev.trackFetchedAt) >= TRACK_CACHE_MS) {
+        if (!rec.trackFetchedAt || (now - rec.trackFetchedAt) >= TRACK_CACHE_MS) {
           btn.textContent = "항적 조회 중...";
           setInfo(`<strong>${item.code}</strong> 비행 중 — 항적 불러오는 중...`);
-          const trackData = await fetchOpenSkyTrack(icao24);
+          const trackData = await fetchOpenSkyTrack(rec.icao24);
           const pathList = Array.isArray(trackData.path) ? trackData.path : [];
           const newCoords = pathList
             .map((pt) => [pt[1], pt[2]])
             .filter(([lat, lon]) => typeof lat === "number" && typeof lon === "number");
 
-          prev.coords = mergeCoords(prev.coords || [], newCoords);
-          prev.trackFetchedAt = Date.now();
+          rec.coords = mergeCoords(rec.coords || [], newCoords);
+          rec.trackFetchedAt = Date.now();
+          flightStore[item.code] = rec;
         }
 
-        flightStore[item.code] = prev;
-        renderResult(item, prev, "비행 중 항적을 표시하고 있습니다.");
+        renderResult(item, rec, "비행 중 항적을 표시하고 있습니다.");
       } catch (err) {
         setInfo(
           `조회 중 오류가 발생했습니다: ${err.message}<br>` +
           `<span style="color:#6b7280;">네트워크, CORS 또는 API 요청 한도(429) 여부를 확인해 주세요.</span>`
         );
       } finally {
-        btn.disabled = false;
-        btn.textContent = origText;
+        renderActionCell(item);
       }
     }
 
@@ -566,34 +605,36 @@
     WATCHLIST.forEach((item) => {
       const tr = document.createElement("tr");
       tr.innerHTML = `
-        <td><span class="flight-code">${item.code}</span></td>
+        <td rowspan="2">
+          <div class="flight-code">${item.code}</div>
+          <div class="takeoff-time">${item.takeoffTime}</div>
+        </td>
         <td colspan="2">${renderAirlineCellHtml(item)}</td>
-        <td rowspan="2"><button type="button" class="show-map-btn">Show Map</button></td>
+        <td rowspan="2" class="action-cell"></td>
       `;
 
       const subTr = document.createElement("tr");
       subTr.innerHTML = `
-        <td><span class="flight-code">${item.code}</span></td>
-        <td>
-          <div class="place-main">${item.origin}</div>
-          <div class="place-time">${item.depTime}</div>
-        </td>
-        <td>
-          <div class="place-main">${item.destination}</div>
-          <div class="place-time">${item.arrTime}</div>
-        </td>
+        <td><div class="place-main">${item.origin}</div></td>
+        <td><div class="place-main">${item.destination}</div></td>
       `;
 
-      // 편명 셀을 세로 2줄로 깔끔하게 합치기 위해 첫 줄 편명 셀에 rowspan="2" 적용
-      subTr.firstElementChild.remove();
-      tr.firstElementChild.setAttribute("rowspan", "2");
-
-      const btn = tr.querySelector(".show-map-btn");
-      btn.addEventListener("click", () => handleShowMap(item, btn));
+      actionCells[item.code] = tr.querySelector(".action-cell");
+      renderActionCell(item);
 
       tbody.appendChild(tr);
       tbody.appendChild(subTr);
     });
+
+    // 초기 상태 확인 및 주기적 갱신 (비행 중일 때만 Show Map 버튼 노출)
+    async function pollAllStatuses() {
+      for (const item of WATCHLIST) {
+        await refreshSingleFlightStatus(item, false);
+      }
+    }
+
+    pollAllStatuses();
+    setInterval(pollAllStatuses, STATE_POLL_MS);
   </script>
 </body>
 </html>
