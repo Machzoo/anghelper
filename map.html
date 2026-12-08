@@ -14,6 +14,7 @@
       --muted: #6b7280;
       --primary: #2563eb;
       --border: #e5e7eb;
+      --accent-bg: #eff6ff;
     }
     * { box-sizing: border-box; }
     body {
@@ -94,32 +95,55 @@
       font-size: 0.82rem;
       color: var(--muted);
     }
-    #map {
-      width: 100%;
-      height: 460px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-      z-index: 1;
-    }
-    .place-buttons {
+    .controls {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       margin-bottom: 12px;
+      align-items: center;
     }
-    .place-btn {
+    .filter-btn {
       border: 1px solid #d1d5db;
       background: #fff;
       color: var(--text);
-      padding: 7px 12px;
+      padding: 6px 11px;
       border-radius: 8px;
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       font-weight: 600;
       cursor: pointer;
     }
-    .place-btn:hover {
+    .filter-btn:hover, .filter-btn.active {
+      background: var(--primary);
       border-color: var(--primary);
-      color: var(--primary);
+      color: #fff;
+    }
+    .place-select, .place-search {
+      padding: 7px 10px;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      background: #fff;
+      color: var(--text);
+    }
+    .place-search {
+      min-width: 170px;
+    }
+    .place-select {
+      min-width: 200px;
+      font-weight: 600;
+    }
+    #map {
+      width: 100%;
+      height: 500px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      z-index: 1;
+    }
+    .popup-desc {
+      margin-top: 4px;
+      font-size: 0.82rem;
+      white-space: pre-line;
+      word-break: break-all;
     }
   </style>
 </head>
@@ -139,43 +163,46 @@
     <section class="panel">
       <div class="section-header">
         <h1>지도</h1>
-        <span class="status-text">OpenStreetMap + Leaflet</span>
+        <span class="status-text" id="placeCountText">총 71곳 · OpenStreetMap + Leaflet</span>
       </div>
-      <div class="place-buttons" id="placeButtons"></div>
+
+      <div class="controls" id="categoryFilters"></div>
+      <div class="controls">
+        <input type="text" id="placeSearch" class="place-search" placeholder="장소명 검색..." />
+        <select id="placeSelect" class="place-select">
+          <option value="">장소 선택 후 이동</option>
+        </select>
+      </div>
+
       <div id="map"></div>
     </section>
   </main>
 
   <script>
-    if (typeof L !== "undefined") {
-      const places = [
-        { name: "앙헬레스 중심 (예시)", lat: 15.145, lng: 120.5887, desc: "좌표를 원하는 위치로 변경해 사용하세요." },
-        { name: "클라크 국제공항 (예시)", lat: 15.1858, lng: 120.56, desc: "공항 위치 핀 예시입니다." }
-      ];
+    const places = [
+      // 꺽정이네
+      { category: "꺽정이네", name: "꺽정이네", lat: 15.1877654, lng: 120.5493297, desc: "https://discord.gg/uMSKS7sCpT" },
 
-      const map = L.map("map").setView([places[0].lat, places[0].lng], 13);
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: "&copy; OpenStreetMap contributors",
-        maxZoom: 19
-      }).addTo(map);
-
-      const btnContainer = document.getElementById("placeButtons");
-      places.forEach((place) => {
-        const marker = L.marker([place.lat, place.lng])
-          .addTo(map)
-          .bindPopup(`<strong>${place.name}</strong><br>${place.desc}`);
-
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "place-btn";
-        btn.textContent = place.name;
-        btn.addEventListener("click", () => {
-          map.setView([place.lat, place.lng], 15);
-          marker.openPopup();
-        });
-        btnContainer.appendChild(btn);
-      });
-    }
-  </script>
-</body>
-</html>
+      // Bar
+      { category: "Bar", name: "드래곤", lat: 15.1673734, lng: 120.5888132, desc: "벌금: 5500" },
+      { category: "Bar", name: "딤플", lat: 15.1663344, lng: 120.5844886, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 낮 5000 / 밤 5000\n낮: https://naver.me/xQJbLQOp\n낮: https://discord.gg/EhNXhaJfYF\n밤: https://discord.gg/V59AWXn4P6" },
+      { category: "Bar", name: "라스베가스", lat: 15.1667136, lng: 120.5860916, desc: "오픈: 낮 11:00 AM / 밤 6:00 PM\n벌금: 5000" },
+      { category: "Bar", name: "레오파드", lat: 15.167486, lng: 120.5887813, desc: "오픈: 11:00 AM\n벌금: 4500" },
+      { category: "Bar", name: "로프티", lat: 15.1671867, lng: 120.5868769, desc: "오픈: 낮 9:00 AM / 밤 5:00 PM\n벌금: 등급제 (5500 ~ 6500)\n낮: https://t.me/+sJ8GKO2CC5kwNWQ1\n밤: https://t.me/+8UQCdwpqf2cxNjM1" },
+      { category: "Bar", name: "마돈나", lat: 15.1672912, lng: 120.5878583, desc: "오픈: 밤 5:00PM\n벌금: 등급제 (8000 ~)" },
+      { category: "Bar", name: "바나나", lat: 15.167397, lng: 120.587582, desc: "오픈: 낮 9:30 AM / 밤 5:00 PM\n벌금: 등급제 (5000 ~ 6000)\n낮: https://t.me/barnana_day/\n밤: https://band.us/band/100156496/" },
+      { category: "Bar", name: "바니바니 (영업 중단)", lat: 15.1671741, lng: 120.5893838, desc: "오픈: 낮 10:00 AM / 밤 4:00 PM\n벌금: 4000\n통합: https://discord.gg/EqnJeQtgSW" },
+      { category: "Bar", name: "바이킹", lat: 15.1673788, lng: 120.58772, desc: "오픈: 낮 9:00 AM / 밤 5:00 PM\n벌금: 등급제 (6000 ~ 7000)\n낮: https://t.me/viking0930" },
+      { category: "Bar", name: "바카라", lat: 15.1673042, lng: 120.5883284, desc: "오픈: 낮 10:00 AM / 밤 17:00 PM\n벌금: 등급제 (5500 ~ 6500)" },
+      { category: "Bar", name: "배드보이", lat: 15.1673753, lng: 120.5874942, desc: "오픈: 낮 10:00 AM / 밤 4:00 PM\n벌금: 등급제 (5000 ~ 6000)" },
+      { category: "Bar", name: "브라운슈가", lat: 15.1667447, lng: 120.5851308, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 5000\n낮: https://discord.gg/kuCKn6Rg6M\n밤: https://discord.gg/VfxsxpkwSR" },
+      { category: "Bar", name: "블리스", lat: 15.1673139, lng: 120.5885624, desc: "오픈: 4:00 PM\n벌금: 5000\n통합: https://discord.gg/6cGw3GEZN9\n통합: https://t.me/+vCZ5_P53h-RhMjk9" },
+      { category: "Bar", name: "소야", lat: 15.1668372, lng: 120.5854866, desc: "오픈: 낮 10:00 AM / 밤 4:00 PM\n벌금: 4500\n통합: https://t.me/soya_bar" },
+      { category: "Bar", name: "스카이폴", lat: 15.1672711, lng: 120.5877376, desc: "오픈: 낮 9:30 AM / 밤 5:00 PM\n벌금: 등급제 (5500 ~ 6500)\n밤: https://t.me/+PJnyh1aEW4A5ZTNl" },
+      { category: "Bar", name: "스텔라 (영업 중단)", lat: 15.1675375, lng: 120.5893534, desc: "오픈: 낮 10:00 AM / 밤 4:30 PM\n벌금: 5000\n통합: https://discord.gg/AhyWN8mjeT" },
+      { category: "Bar", name: "아카디아", lat: 15.1672524, lng: 120.588087, desc: "벌금: 등급제 (6000 ~ 7000)\n통합: https://t.me/acadia_josun" },
+      { category: "Bar", name: "어게인", lat: 15.1673052, lng: 120.5866063, desc: "오픈: 낮 12:00 PM\n벌금: 낮 6000" },
+      { category: "Bar", name: "에이스", lat: 15.1667836, lng: 120.5852609, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 5000\n통합: https://discord.gg/teF3ZvJsHm\n밤: https://t.me/+-yUBs7jWNLQzZDk1" },
+      { category: "Bar", name: "오라", lat: 15.1675093, lng: 120.5890288, desc: "오픈: 낮 10:00 AM / 밤 5:00 PM\n벌금: 등급제 (6000 ~ 8000)\n낮: https://band.us/n/a6a1b955Feecr\n밤: https://t.me/+qcI7v2m0Jo8xZjc1\n밤: https://discord.gg/xnxDxzhubF" },
+      { category: "Bar", name: "위스키", lat: 15.1673242, lng: 120.588608, desc: "오픈: 낮 / 밤 4:00 PM\n벌금: 등급제 (5000 ~ 6000)\n밤: https://t.me/barwhisky" },
+      { category: "Bar", name: "제이", lat: 15.1673028, lng: 120.5
