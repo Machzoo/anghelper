@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>7개 편명 비행 상태 확인 + 항적 조회</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --border: #e5e7eb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    main {
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 24px 16px 60px;
+    }
+    section.panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+    h1 {
+      margin: 0 0 6px;
+      font-size: 1.25rem;
+    }
+    .desc {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .table-wrap {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow-x: auto;
+      margin-bottom: 14px;
+      background: #fff;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    th {
+      background: #f3f4f6;
+      font-weight: 700;
+      color: #374151;
+      white-space: nowrap;
+    }
+    .show-map-btn {
+      border: 1px solid var(--primary);
+      background: var(--primary);
+      color: #fff;
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .show-map-btn:hover {
+      background: #1d4ed8;
+    }
+    .show-map-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    .info-box {
+      display: none;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      background: #f9fafb;
+      margin-bottom: 14px;
+      font-size: 0.88rem;
+    }
+    .info-box.visible {
+      display: block;
+    }
+    #map {
+      width: 100%;
+      height: 500px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="panel">
+      <h1>관심 편명 7개 비행 상태 및 항적 조회</h1>
+      <p class="desc">
+        1차로 무료 ADS-B 피드에서 비행 중 여부를 확인한 뒤, 비행 중일 때만 OpenSky 항적(`/tracks`)을 불러와 누적 표시합니다.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>편명</th>
+              <th>조회 별칭 (Callsign)</th>
+              <th>지도</th>
+            </tr>
+          </thead>
+          <tbody id="watchlistBody"></tbody>
+        </table>
+      </div>
+
+      <div class="info-box" id="flightInfoBox"></div>
+      <div id="map"></div>
+    </section>
+  </main>
+
+  <script>
+    const WATCHLIST = [
+      { code: "LJ45",   aliases: ["LJ45",   "JNA45"] },
+      { code: "7C2107", aliases: ["7C2107", "JJA2107"] },
+      { code: "7C2187", aliases: ["7C2187", "JJA2187"] },
+      { code: "KE605",  aliases: ["KE605",  "KAL605"] },
+      { code: "OZ707",  aliases: ["OZ707",  "AAR707"] },
+      { code: "RF521",  aliases: ["RF521"] },
+      { code: "LJ641",  aliases: ["LJ641",  "JNA641"] }
+    ];
+
+    // 상태 조회 캐시(45초) 및 누적 항적 저장소
+    const STATE_CACHE_MS = 45 * 1000;
+    const TRACK_CACHE_MS = 90 * 1000;
+    const flightStore = {}; // { [code]: { icao24, statusInfo, coords, stateCheckedAt, trackFetchedAt } }
+
+    const tbody = document.getElementById("watchlistBody");
+    const infoBox = document.getElementById("flightInfoBox");
+
+    const map = L.map("map").setView([15.185, 120.56], 6);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap contributors",
+      maxZoom: 19
+    }).addTo(map);
+
+    const trackLayer = L.layerGroup().addTo(map);
+
+    function setInfo(html) {
+      infoBox.innerHTML = html;
+      infoBox.classList.add("visible");
+    }
+
+    function mergeCoords(existingCoords, newCoords) {
+      const seen = new Set(existingCoords.map(([lat, lon]) => `${lat.toFixed(5)},${lon.toFixed(5)}`));
+      const merged = [...existingCoords];
+      for (const [lat, lon] of newCoords) {
+        const key = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          merged.push([lat, lon]);
+        }
+      }
+      return merged;
+    }
+
+    function normalizeAdsbAircraft(ac, sourceName) {
+      if (!ac || typeof ac !== "object") return null;
+      const lat = typeof ac.lat === "number" ? ac.lat : null;
+      const lon = typeof ac.lon === "number" ? ac.lon : null;
+      const hex = String(ac.hex || "").trim().toLowerCase();
+      const callsign = String(ac.flight || "").trim();
+
+      const altBaro = ac.alt_baro;
+      const isGroundAlt = altBaro === "ground";
+      const altFeet = typeof altBaro === "number"
+        ? altBaro
+        : (typeof ac.alt_geom === "number" ? ac.alt_geom : null);
+      const speedKt = typeof ac.gs === "number" ? ac.gs : null;
+
+      // 비행 중 판별: 지상("ground")이 아니고, 좌표가 있으며, 속도나 고도가 비행 수준인 경우
+      const isAirborne =
+        !isGroundAlt &&
+        lat !== null &&
+        lon !== null &&
+        ((speedKt !== null && speedKt > 35) || (altFeet !== null && altFeet > 300));
+
+      return {
+        source: sourceName,
+        icao24: hex,
+        callsign,
+        lat,
+        lon,
+        altMeters: altFeet !== null ? altFeet * 0.3048 : null,
+        speedKmh: speedKt !== null ? speedKt * 1.852 : null,
+        isAirborne,
+        rawGround: isGroundAlt
+      };
+    }
+
+    async function queryFreeAdsbByCallsign(callsign) {
+      const clean = encodeURIComponent(callsign.trim().toUpperCase());
+      const endpoints = [
+        { name: "adsb.lol", url: `https://api.adsb.lol/v2/callsign/${clean}` },
+        { name: "airplanes.live", url: `https://api.airplanes.live/v2/callsign/${clean}` }
+      ];
+
+      let lastErr = null;
+      for (const ep of endpoints) {
+        try {
+          const res = await fetch(ep.url);
+          if (!res.ok) {
+            lastErr = new Error(`${ep.name} 응답 ${res.status}`);
+            continue;
+          }
+          const json = await res.json();
+          const list = Array.isArray(json.ac) ? json.ac : [];
+          if (list.length > 0) {
+            const parsed = normalizeAdsbAircraft(list[0], ep.name);
+            if (parsed) return parsed;
+          }
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+
+      if (lastErr) {
+        console.warn("무료 ADS-B 조회 경고:", lastErr.message);
+      }
+      return null;
+    }
+
+    async function checkAirborneStatus(aliases) {
+      for (const alias of aliases) {
+        const info = await queryFreeAdsbByCallsign(alias);
+        if (info) return info;
+      }
+      return null;
+    }
+
+    async function fetchOpenSkyTrack(icao24) {
+      const url = `https://opensky-network.org/api/tracks?icao24=${encodeURIComponent(icao24.toLowerCase())}&time=0`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`OpenSky tracks 실패 (${res.status})`);
+      return await res.json();
+    }
+
+    function renderResult(item, record, noteText) {
+      trackLayer.clearLayers();
+      const coords = record.coords || [];
+      const st = record.statusInfo;
+
+      if (coords.length > 0) {
+        const polyline = L.polyline(coords, {
+          color: "#2563eb",
+          weight: 4,
+          opacity: 0.9
+        }).addTo(trackLayer);
+        map.fitBounds(polyline.getBounds(), { padding: [30, 30] });
+      }
+
+      if (st && typeof st.lat === "number" && typeof st.lon === "number") {
+        L.circleMarker([st.lat, st.lon], {
+          radius: 7,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: st.isAirborne ? "#dc2626" : "#6b7280",
+          fillOpacity: 1
+        })
+          .bindTooltip(`${item.code} (${record.icao24 || "-"})`)
+          .addTo(trackLayer);
+
+        if (coords.length === 0) {
+          map.setView([st.lat, st.lon], 8);
+        }
+
+        const flightStateText = st.isAirborne ? "비행 중 (Airborne)" : "지상/미확인 (Not Airborne)";
+        const altText = typeof st.altMeters === "number" ? `${Math.round(st.altMeters).toLocaleString()} m` : "-";
+        const speedText = typeof st.speedKmh === "number" ? `${Math.round(st.speedKmh).toLocaleString()} km/h` : "-";
+
+        setInfo(
+          `<strong>편명:</strong> ${item.code} &nbsp;|&nbsp; ` +
+          `<strong>ICAO24:</strong> ${record.icao24 || "-"} &nbsp;|&nbsp; ` +
+          `<strong>상태:</strong> ${flightStateText} &nbsp;|&nbsp; ` +
+          `<strong>출처:</strong> ${st.source}<br>` +
+          `<strong>좌표:</strong> ${st.lat.toFixed(4)}, ${st.lon.toFixed(4)} &nbsp;|&nbsp; ` +
+          `<strong>고도:</strong> ${altText} &nbsp;|&nbsp; ` +
+          `<strong>속도:</strong> ${speedText} &nbsp;|&nbsp; ` +
+          `<strong>누적 항적 포인트:</strong> ${coords.length}개<br>` +
+          `<span style="color:#6b7280;">${noteText}</span>`
+        );
+      } else {
+        setInfo(
+          `<strong>편명:</strong> ${item.code} &nbsp;|&nbsp; ` +
+          `<strong>ICAO24:</strong> ${record.icao24 || "-"} &nbsp;|&nbsp; ` +
+          `<strong>누적 항적 포인트:</strong> ${coords.length}개<br>` +
+          `<span style="color:#6b7280;">${noteText}</span>`
+        );
+      }
+    }
+
+    async function handleShowMap(item, btn) {
+      btn.disabled = true;
+      const origText = btn.textContent;
+      btn.textContent = "확인 중...";
+
+      try {
+        const now = Date.now();
+        const prev = flightStore[item.code] || {
+          icao24: "",
+          statusInfo: null,
+          coords: [],
+          stateCheckedAt: 0,
+          trackFetchedAt: 0
+        };
+
+        let statusInfo = prev.statusInfo;
+        if (!prev.stateCheckedAt || (now - prev.stateCheckedAt) >= STATE_CACHE_MS) {
+          setInfo(`<strong>${item.code}</strong> 무료 ADS-B 피드로 비행 상태 확인 중...`);
+          const freshStatus = await checkAirborneStatus(item.aliases);
+          if (freshStatus) {
+            statusInfo = freshStatus;
+          }
+          prev.stateCheckedAt = now;
+        }
+
+        const icao24 = (statusInfo?.icao24 || prev.icao24 || "").toLowerCase();
+        prev.icao24 = icao24;
+        prev.statusInfo = statusInfo;
+
+        // 비행 중이 아닐 때는 OpenSky 항적 조회를 건너뜀
+        if (!statusInfo || !statusInfo.isAirborne) {
+          flightStore[item.code] = prev;
+          renderResult(
+            item,
+            prev,
+            "비행 중 상태로 확인되지 않아 OpenSky 항적 호출을 생략했습니다 (기존 누적 항적만 표시)."
+          );
+          return;
+        }
+
+        // 비행 중일 때만 OpenSky /tracks 조회 (캐시 주기 내에는 재사용)
+        if (!icao24) {
+          flightStore[item.code] = prev;
+          renderResult(item, prev, "비행 중으로 보이나 ICAO24 식별자를 찾지 못해 항적을 조회하지 못했습니다.");
+          return;
+        }
+
+        if (!prev.trackFetchedAt || (now - prev.trackFetchedAt) >= TRACK_CACHE_MS) {
+          btn.textContent = "항적 조회 중...";
+          setInfo(`<strong>${item.code} (${icao24})</strong> 비행 중 확인됨 — OpenSky 항적 불러오는 중...`);
+          const trackData = await fetchOpenSkyTrack(icao24);
+          const pathList = Array.isArray(trackData.path) ? trackData.path : [];
+          const newCoords = pathList
+            .map((pt) => [pt[1], pt[2]])
+            .filter(([lat, lon]) => typeof lat === "number" && typeof lon === "number");
+
+          prev.coords = mergeCoords(prev.coords || [], newCoords);
+          prev.trackFetchedAt = Date.now();
+        }
+
+        flightStore[item.code] = prev;
+        renderResult(item, prev, "비행 중 상태에서 OpenSky 항적을 반영했습니다.");
+      } catch (err) {
+        setInfo(
+          `조회 중 오류가 발생했습니다: ${err.message}<br>` +
+          `<span style="color:#6b7280;">네트워크, CORS 또는 API 요청 한도(429) 여부를 확인해 주세요.</span>`
+        );
+      } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+
+    WATCHLIST.forEach((item, idx) => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td>${idx + 1}</td>
+        <td><strong>${item.code}</strong></td>
+        <td>${item.aliases.join(", ")}</td>
+        <td><button type="button" class="show-map-btn">Show Map</button></td>
+      `;
+      const btn = tr.querySelector(".show-map-btn");
+      btn.addEventListener("click", () => handleShowMap(item, btn));
+      tbody.appendChild(tr);
+    });
+  </script>
+</body>
+</html>
