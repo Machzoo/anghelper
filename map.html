@@ -90,10 +90,6 @@
       margin: 0;
       font-size: 1.25rem;
     }
-    .status-text {
-      font-size: 0.82rem;
-      color: var(--muted);
-    }
     .controls {
       display: flex;
       flex-wrap: wrap;
@@ -183,28 +179,33 @@
       font-weight: 800;
       line-height: 1;
     }
+    .leaflet-popup-content-wrapper {
+      max-width: min(800px, calc(100vw - 48px));
+    }
     .leaflet-popup-content {
-      margin: 12px 14px;
+      width: auto !important;
+      max-width: 100%;
+      margin: 12px 16px;
       line-height: 1.55;
-      font-size: 0.86rem;
+      font-size: 0.88rem;
       color: #1f2937;
     }
     .popup-title {
-      font-size: 0.96rem;
+      font-size: 1rem;
       font-weight: 800;
       margin-bottom: 6px;
-      padding-right: 14px;
+      padding-right: 16px;
     }
     .popup-desc {
       white-space: pre-line;
       word-break: normal;
-      overflow-wrap: break-word;
+      overflow-wrap: normal;
     }
     .popup-link {
       color: #2563eb;
       font-weight: 600;
       text-decoration: underline;
-      word-break: break-all;
+      white-space: nowrap;
     }
     .popup-link:hover {
       color: #1d4ed8;
@@ -227,7 +228,6 @@
     <section class="panel">
       <div class="section-header">
         <h1>지도</h1>
-        <span class="status-text" id="placeCountText">총 71곳 · OpenStreetMap + Leaflet</span>
       </div>
 
       <div class="controls" id="categoryFilters"></div>
@@ -405,7 +405,6 @@
       const legendContainer = document.getElementById("categoryLegend");
       const searchInput = document.getElementById("placeSearch");
       const selectEl = document.getElementById("placeSelect");
-      const countText = document.getElementById("placeCountText");
 
       const categories = ["전체", "Bar", "JTV", "KTV", "Club", "노래방", "꺽정이네"];
       let activeCategory = "전체";
@@ -442,7 +441,7 @@
 
           const marker = L.marker([place.lat, place.lng], {
             icon: createCategoryIcon(place.category)
-          }).bindPopup(popupHtml, { maxWidth: 320 });
+          }).bindPopup(popupHtml, { maxWidth: 800 });
 
           marker.addTo(markerLayer);
           markerMap.set(String(idx), marker);
@@ -452,8 +451,6 @@
           opt.textContent = `[${place.category}] ${place.name}`;
           selectEl.appendChild(opt);
         });
-
-        countText.textContent = `표시 ${filtered.length}곳 / 전체 ${places.length}곳 · OpenStreetMap + Leaflet`;
       }
 
       categories.forEach((cat) => {
