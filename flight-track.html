@@ -3,17 +3,19 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>7개 편명 비행 상태 및 항적 조회</title>
+  <title>관심 편명 7개 비행 상태 및 항적 조회</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
     :root {
-      --bg: #f5f7fa;
+      --bg: #f4f6fb;
       --card: #ffffff;
-      --text: #1f2937;
+      --text: #111827;
       --muted: #6b7280;
       --primary: #2563eb;
+      --primary-hover: #1d4ed8;
       --border: #e5e7eb;
+      --row-hover: #f8faff;
     }
     * { box-sizing: border-box; }
     body {
@@ -24,65 +26,117 @@
       line-height: 1.5;
     }
     main {
-      max-width: 980px;
+      max-width: 1020px;
       margin: 0 auto;
       padding: 24px 16px 60px;
     }
     section.panel {
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 18px;
       padding: 24px;
+      box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
     }
     h1 {
       margin: 0 0 6px;
       font-size: 1.25rem;
+      font-weight: 800;
+      letter-spacing: -0.01em;
     }
     .desc {
-      margin: 0 0 16px;
+      margin: 0 0 18px;
       color: var(--muted);
       font-size: 0.9rem;
     }
     .table-wrap {
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 14px;
       overflow-x: auto;
-      margin-bottom: 14px;
+      margin-bottom: 16px;
       background: #fff;
     }
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 0.9rem;
+      font-size: 0.92rem;
     }
     th, td {
-      padding: 10px 12px;
+      padding: 12px 14px;
       border-bottom: 1px solid var(--border);
       text-align: left;
       vertical-align: middle;
+      white-space: nowrap;
     }
     tr:last-child td {
       border-bottom: none;
     }
+    tbody tr:hover {
+      background: var(--row-hover);
+    }
     th {
-      background: #f3f4f6;
+      background: #f8fafc;
       font-weight: 700;
       color: #374151;
-      white-space: nowrap;
+      font-size: 0.85rem;
+    }
+    .flight-code {
+      display: inline-block;
+      padding: 4px 9px;
+      border-radius: 8px;
+      background: #eff6ff;
+      color: #1e40af;
+      font-weight: 800;
+      font-size: 0.88rem;
+      letter-spacing: 0.02em;
+    }
+    .airline-cell {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 600;
+      color: #1f2937;
+    }
+    .airline-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
+    }
+    .airport-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: #1f2937;
+      font-weight: 500;
+    }
+    .airport-code {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #4b5563;
+      background: #f3f4f6;
+      padding: 2px 6px;
+      border-radius: 6px;
     }
     .show-map-btn {
       border: 1px solid var(--primary);
       background: var(--primary);
       color: #fff;
-      padding: 6px 12px;
-      border-radius: 8px;
+      padding: 7px 13px;
+      border-radius: 9px;
       font-size: 0.84rem;
       font-weight: 700;
       cursor: pointer;
-      white-space: nowrap;
+      transition: background 0.15s ease, transform 0.1s ease;
     }
     .show-map-btn:hover {
-      background: #1d4ed8;
+      background: var(--primary-hover);
+    }
+    .show-map-btn:active {
+      transform: scale(0.98);
     }
     .show-map-btn:disabled {
       opacity: 0.6;
@@ -90,12 +144,12 @@
     }
     .info-box {
       display: none;
-      border: 1px solid var(--border);
+      border: 1px solid #dbeafe;
       border-radius: 12px;
-      padding: 12px 14px;
-      background: #f9fafb;
-      margin-bottom: 14px;
-      font-size: 0.88rem;
+      padding: 12px 15px;
+      background: #f8fbff;
+      margin-bottom: 16px;
+      font-size: 0.89rem;
     }
     .info-box.visible {
       display: block;
@@ -103,7 +157,7 @@
     #map {
       width: 100%;
       height: 500px;
-      border-radius: 12px;
+      border-radius: 14px;
       border: 1px solid var(--border);
       z-index: 1;
     }
@@ -114,7 +168,7 @@
     <section class="panel">
       <h1>관심 편명 7개 비행 상태 및 항적 조회</h1>
       <p class="desc">
-        <strong>Show Map</strong>을 누르면 비행 상태를 확인하고, 이륙 전·비행 중·착륙 상태를 안내하며 항적을 표시합니다.
+        <strong>Show Map</strong>을 누르면 비행 상태를 확인하고, 이륙 전·비행 중·착륙 여부를 안내하며 항적을 표시합니다.
       </p>
 
       <div class="table-wrap">
@@ -123,7 +177,9 @@
             <tr>
               <th>#</th>
               <th>편명</th>
-              <th>조회 별칭 (Callsign)</th>
+              <th>항공사</th>
+              <th>출발지</th>
+              <th>목적지</th>
               <th>지도</th>
             </tr>
           </thead>
@@ -137,20 +193,118 @@
   </main>
 
   <script>
+    const AIRLINE_MARKS = {
+      jinair: `
+        <span class="airline-mark" style="background:#eef2ff;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 15L20 7L14 18L11 14L4 15Z" fill="#4338ca"/>
+            <path d="M5 18.5H18" stroke="#e11d48" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </span>`,
+      jejuair: `
+        <span class="airline-mark" style="background:#fff7ed;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M3 14.5C8 13.5 14 10 21 6.5C17.5 12.5 14.5 16 11.5 17.5L9.5 14L3 14.5Z" fill="#ea580c"/>
+          </svg>
+        </span>`,
+      koreanair: `
+        <span class="airline-mark" style="background:#eff6ff;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3C7.5 7.5 5 11.5 5 15.5C5 18 7 19.5 9.5 19.5C11 19.5 12 18.8 12 18.8C12 18.8 13 19.5 14.5 19.5C17 19.5 19 18 19 15.5C19 11.5 16.5 7.5 12 3Z" fill="#1d4ed8"/>
+            <path d="M6.5 14.5C10 13.5 14 13.5 17.5 14.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </span>`,
+      asiana: `
+        <span class="airline-mark" style="background:#fef2f2;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 4L4.5 19H8.2L12 11.2L15.8 19H19.5L12 4Z" fill="#dc2626"/>
+            <path d="M14.2 14.5H18.5L20 17.5H15.6L14.2 14.5Z" fill="#9ca3af"/>
+          </svg>
+        </span>`,
+      aerok: `
+        <span class="airline-mark" style="background:#f5f3ff;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="7.5" stroke="#6d28d9" stroke-width="2.2"/>
+            <path d="M9 14.5L16.5 9.5L13.5 16L11.5 13.5L9 14.5Z" fill="#6d28d9"/>
+          </svg>
+        </span>`
+    };
+
     const WATCHLIST = [
-      { code: "LJ45",   aliases: ["LJ45",   "JNA45"] },
-      { code: "7C2107", aliases: ["7C2107", "JJA2107"] },
-      { code: "7C2187", aliases: ["7C2187", "JJA2187"] },
-      { code: "KE605",  aliases: ["KE605",  "KAL605"] },
-      { code: "OZ707",  aliases: ["OZ707",  "AAR707"] },
-      { code: "RF521",  aliases: ["RF521"] },
-      { code: "LJ641",  aliases: ["LJ641",  "JNA641"] }
+      {
+        code: "LJ45",
+        aliases: ["LJ45", "JNA45"],
+        airline: "진에어",
+        markKey: "jinair",
+        originCity: "인천",
+        originCode: "ICN",
+        destCity: "클라크",
+        destCode: "CRK"
+      },
+      {
+        code: "7C2107",
+        aliases: ["7C2107", "JJA2107"],
+        airline: "제주항공",
+        markKey: "jejuair",
+        originCity: "인천",
+        originCode: "ICN",
+        destCity: "클라크",
+        destCode: "CRK"
+      },
+      {
+        code: "7C2187",
+        aliases: ["7C2187", "JJA2187"],
+        airline: "제주항공",
+        markKey: "jejuair",
+        originCity: "인천",
+        originCode: "ICN",
+        destCity: "클라크",
+        destCode: "CRK"
+      },
+      {
+        code: "KE605",
+        aliases: ["KE605", "KAL605"],
+        airline: "대한항공",
+        markKey: "koreanair",
+        originCity: "인천",
+        originCode: "ICN",
+        destCity: "클라크",
+        destCode: "CRK"
+      },
+      {
+        code: "OZ707",
+        aliases: ["OZ707", "AAR707"],
+        airline: "아시아나항공",
+        markKey: "asiana",
+        originCity: "인천",
+        originCode: "ICN",
+        destCity: "클라크",
+        destCode: "CRK"
+      },
+      {
+        code: "RF521",
+        aliases: ["RF521"],
+        airline: "에어로케이",
+        markKey: "aerok",
+        originCity: "청주",
+        originCode: "CJJ",
+        destCity: "클라크",
+        destCode: "CRK"
+      },
+      {
+        code: "LJ641",
+        aliases: ["LJ641", "JNA641"],
+        airline: "진에어",
+        markKey: "jinair",
+        originCity: "부산",
+        originCode: "PUS",
+        destCity: "클라크",
+        destCode: "CRK"
+      }
     ];
 
     const STATE_CACHE_MS = 45 * 1000;
     const TRACK_CACHE_MS = 90 * 1000;
-
-    // { [code]: { icao24, statusInfo, coords, hasEverAirborne, stateCheckedAt, trackFetchedAt } }
     const flightStore = {};
 
     const tbody = document.getElementById("watchlistBody");
@@ -284,20 +438,18 @@
           fillColor: st.isAirborne ? "#dc2626" : "#6b7280",
           fillOpacity: 1
         })
-          .bindTooltip(`${item.code} (${record.icao24 || "-"})`)
+          .bindTooltip(`${item.code} (${item.airline})`)
           .addTo(trackLayer);
 
         if (coords.length === 0) {
-          map.setView([st.lat, lon], 8);
+          map.setView([st.lat, st.lon], 8);
         }
 
         const altText = typeof st.altMeters === "number" ? `${Math.round(st.altMeters).toLocaleString()} m` : "-";
         const speedText = typeof st.speedKmh === "number" ? `${Math.round(st.speedKmh).toLocaleString()} km/h` : "-";
 
         setInfo(
-          `<strong>${item.code}: ${phaseLabel}</strong><br>` +
-          `<strong>ICAO24:</strong> ${record.icao24 || "-"} &nbsp;|&nbsp; ` +
-          `<strong>출처:</strong> ${st.source}<br>` +
+          `<strong>${item.code} (${item.airline}, ${item.originCode} → ${item.destCode}): ${phaseLabel}</strong><br>` +
           `<strong>좌표:</strong> ${st.lat.toFixed(4)}, ${st.lon.toFixed(4)} &nbsp;|&nbsp; ` +
           `<strong>고도:</strong> ${altText} &nbsp;|&nbsp; ` +
           `<strong>속도:</strong> ${speedText} &nbsp;|&nbsp; ` +
@@ -306,7 +458,7 @@
         );
       } else {
         setInfo(
-          `<strong>${item.code}: ${phaseLabel}</strong><br>` +
+          `<strong>${item.code} (${item.airline}, ${item.originCode} → ${item.destCode}): ${phaseLabel}</strong><br>` +
           `<span style="color:#6b7280;">${summaryMessage}</span>`
         );
       }
@@ -335,7 +487,6 @@
           if (freshStatus) {
             statusInfo = freshStatus;
           } else if (prev.statusInfo) {
-            // 이전에 상태가 잡혔다가 현재 피드에서 빠진 경우
             statusInfo = { ...prev.statusInfo, isAirborne: false };
           }
           prev.stateCheckedAt = now;
@@ -349,7 +500,6 @@
           prev.hasEverAirborne = true;
         }
 
-        // 비행 중이 아닐 때: "이륙 전입니다." 또는 "착륙했습니다." 안내
         if (!statusInfo || !statusInfo.isAirborne) {
           flightStore[item.code] = prev;
           const hasHistory = prev.hasEverAirborne || (prev.coords && prev.coords.length > 0);
@@ -360,16 +510,15 @@
           return;
         }
 
-        // 비행 중일 때만 OpenSky /tracks 조회
         if (!icao24) {
           flightStore[item.code] = prev;
-          renderResult(item, prev, "비행 중이나 ICAO24를 찾지 못해 항적을 조회하지 못했습니다.");
+          renderResult(item, prev, "비행 중이나 기체 식별 정보를 찾지 못해 항적을 조회하지 못했습니다.");
           return;
         }
 
         if (!prev.trackFetchedAt || (now - prev.trackFetchedAt) >= TRACK_CACHE_MS) {
           btn.textContent = "항적 조회 중...";
-          setInfo(`<strong>${item.code} (${icao24})</strong> 비행 중 — OpenSky 항적 불러오는 중...`);
+          setInfo(`<strong>${item.code}</strong> 비행 중 — 항적 불러오는 중...`);
           const trackData = await fetchOpenSkyTrack(icao24);
           const pathList = Array.isArray(trackData.path) ? trackData.path : [];
           const newCoords = pathList
@@ -395,10 +544,28 @@
 
     WATCHLIST.forEach((item, idx) => {
       const tr = document.createElement("tr");
+      const markSvg = AIRLINE_MARKS[item.markKey] || "";
       tr.innerHTML = `
         <td>${idx + 1}</td>
-        <td><strong>${item.code}</strong></td>
-        <td>${item.aliases.join(", ")}</td>
+        <td><span class="flight-code">${item.code}</span></td>
+        <td>
+          <div class="airline-cell">
+            ${markSvg}
+            <span>${item.airline}</span>
+          </div>
+        </td>
+        <td>
+          <div class="airport-pill">
+            <span>${item.originCity}</span>
+            <span class="airport-code">${item.originCode}</span>
+          </div>
+        </td>
+        <td>
+          <div class="airport-pill">
+            <span>${item.destCity}</span>
+            <span class="airport-code">${item.destCode}</span>
+          </div>
+        </td>
         <td><button type="button" class="show-map-btn">Show Map</button></td>
       `;
       const btn = tr.querySelector(".show-map-btn");
