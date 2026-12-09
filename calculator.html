@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ang Helper - 환율 계산기</title>
+  <title>Ang Helper</title>
   <style>
     :root {
       --bg: #f5f7fa;
@@ -14,7 +14,7 @@
       --border: #e5e7eb;
       --accent-bg: #eff6ff;
     }
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
@@ -155,7 +155,7 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 14px;
+      margin-bottom: 18px;
       border-bottom: 1px solid var(--border);
       padding-bottom: 12px;
     }
@@ -187,11 +187,27 @@
       border-color: var(--primary);
       color: var(--primary);
     }
+    .block-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: #111827;
+      margin: 0 0 10px;
+    }
     .input-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 12px;
       margin-bottom: 18px;
+    }
+    .budget-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
     }
     .field {
       display: flex;
@@ -209,16 +225,64 @@
       border-radius: 8px;
       font-size: 1rem;
       font-weight: 600;
+      background: #ffffff;
+      width: 100%;
     }
     .field input:focus {
       outline: none;
       border-color: var(--primary);
     }
+    .input-with-unit {
+      display: flex;
+      align-items: center;
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      background: #ffffff;
+      padding-right: 12px;
+      transition: border-color 0.15s ease;
+    }
+    .input-with-unit:focus-within {
+      border-color: var(--primary);
+    }
+    .input-with-unit input {
+      border: none;
+      background: transparent;
+      flex: 1;
+      min-width: 0;
+      padding: 10px 8px 10px 12px;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+    .input-with-unit input:focus {
+      outline: none;
+    }
+    .korean-unit-tag {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--primary);
+      white-space: nowrap;
+      flex-shrink: 0;
+      padding-left: 8px;
+      border-left: 1px solid #e5e7eb;
+    }
+    .korean-unit-tag.empty {
+      color: var(--muted);
+      font-weight: 500;
+    }
+    .result-section {
+      margin-top: 4px;
+    }
+    .result-section-title {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #111827;
+      margin: 0 0 12px;
+    }
     .result-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .result-box {
       border: 1px solid var(--border);
@@ -226,27 +290,40 @@
       padding: 14px 16px;
       background: #f9fafb;
     }
+    .result-box.disabled-box {
+      background: #f3f4f6;
+      border-style: dashed;
+    }
     .result-box .label {
       font-size: 0.84rem;
       color: var(--muted);
       margin-bottom: 4px;
     }
     .result-box .value {
-      font-size: 1.25rem;
+      font-size: 1.3rem;
       font-weight: 800;
       color: var(--text);
     }
+    .result-box.disabled-box .value {
+      color: #dc2626;
+      font-size: 1.15rem;
+    }
+    .result-box .sub-value {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
     .banner {
-      padding: 14px 16px;
+      padding: 13px 16px;
       border-radius: 10px;
       background: var(--accent-bg);
       border: 1px solid #bfdbfe;
       color: #1e3a8a;
       font-weight: 700;
-      font-size: 0.98rem;
+      font-size: 0.95rem;
     }
     .formula-note {
-      margin-top: 12px;
+      margin-top: 14px;
       font-size: 0.8rem;
       color: var(--muted);
     }
@@ -342,36 +419,71 @@
         </div>
       </div>
 
+      <p class="block-title">환율 설정</p>
       <div class="input-grid">
         <div class="field">
-          <label for="usdRate">달러 환율</label>
+          <label for="usdRate">달러 환율 (KRW/USD)</label>
           <input type="number" id="usdRate" step="0.01" value="1322.3" />
         </div>
         <div class="field">
-          <label for="phpRate">페소 환율</label>
+          <label for="phpRate">페소 환율 (KRW/PHP)</label>
           <input type="number" id="phpRate" step="0.01" value="20.63" />
         </div>
         <div class="field">
-          <label for="grandmaRate">할머니 예상환율</label>
+          <label for="grandmaRate">할머니 예상환율 (PHP/USD)</label>
           <input type="number" id="grandmaRate" step="0.01" value="63.9" />
         </div>
       </div>
 
-      <div class="result-grid">
-        <div class="result-box">
-          <div class="label">만 페소 당 · 할머니 예상환전</div>
-          <div class="value" id="grandmaResult">- 원</div>
+      <p class="block-title">총 사용예산 입력 (지폐 보유 기준)</p>
+      <div class="budget-grid">
+        <div class="field">
+          <label for="krwBudget">원화 예산 (KRW)</label>
+          <div class="input-with-unit">
+            <input
+              type="text"
+              inputmode="numeric"
+              id="krwBudget"
+              placeholder="예: 1,000,000"
+              value="1,000,000"
+            />
+            <span class="korean-unit-tag" id="krwKoreanText">100만원</span>
+          </div>
         </div>
-        <div class="result-box">
-          <div class="label">만 페소 당 · 트래블로그</div>
-          <div class="value" id="travelogResult">- 원</div>
+        <div class="field">
+          <label for="usdBudget">달러 지폐 예산 (USD)</label>
+          <div class="input-with-unit">
+            <input
+              type="text"
+              inputmode="numeric"
+              id="usdBudget"
+              placeholder="예: 500 (없으면 비워두기)"
+              value=""
+            />
+            <span class="korean-unit-tag empty" id="usdKoreanText">0달러</span>
+          </div>
         </div>
       </div>
 
-      <div class="banner" id="diffBanner">계산 중...</div>
+      <div class="result-section">
+        <h2 class="result-section-title">총 예상 페소</h2>
+        <div class="result-grid">
+          <div class="result-box" id="leftCard">
+            <div class="label" id="leftCardLabel">달러 할머니 환전 + 원화 달러 이중환전</div>
+            <div class="value" id="leftCardValue">- ₱</div>
+            <div class="sub-value" id="leftCardSub">-</div>
+          </div>
+          <div class="result-box" id="rightCard">
+            <div class="label" id="rightCardLabel">달러 할머니 환전 + 원화 트래블로그</div>
+            <div class="value" id="rightCardValue">- ₱</div>
+            <div class="sub-value" id="rightCardSub">-</div>
+          </div>
+        </div>
+        <div class="banner" id="resultBanner">계산 중...</div>
+      </div>
 
       <div class="formula-note" id="rateBaseTimeNote">
-- 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.
+        * 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다. 달러 환전 시 우대율 90%가 적용되었습니다.
       </div>
     </section>
   </main>
@@ -413,8 +525,23 @@
     const usdInput = document.getElementById("usdRate");
     const phpInput = document.getElementById("phpRate");
     const grandmaInput = document.getElementById("grandmaRate");
+    const krwBudgetInput = document.getElementById("krwBudget");
+    const usdBudgetInput = document.getElementById("usdBudget");
+    const krwKoreanText = document.getElementById("krwKoreanText");
+    const usdKoreanText = document.getElementById("usdKoreanText");
     const rateStatus = document.getElementById("rateStatus");
     const rateBaseTimeNote = document.getElementById("rateBaseTimeNote");
+
+    const leftCardLabel = document.getElementById("leftCardLabel");
+    const leftCardValue = document.getElementById("leftCardValue");
+    const leftCardSub = document.getElementById("leftCardSub");
+
+    const rightCard = document.getElementById("rightCard");
+    const rightCardLabel = document.getElementById("rightCardLabel");
+    const rightCardValue = document.getElementById("rightCardValue");
+    const rightCardSub = document.getElementById("rightCardSub");
+
+    const resultBanner = document.getElementById("resultBanner");
 
     function formatNum(num, decimals = 0) {
       if (!isFinite(num)) return "-";
@@ -422,6 +549,57 @@
         minimumFractionDigits: decimals,
         maximumFractionDigits: decimals
       });
+    }
+
+    function parseFormattedInt(valueStr) {
+      const digits = String(valueStr || "").replace(/[^\d]/g, "");
+      if (!digits) return 0;
+      return parseInt(digits, 10) || 0;
+    }
+
+    function formatKoreanCurrency(amount, suffix) {
+      if (!amount || amount <= 0) {
+        return `0${suffix}`;
+      }
+
+      const units = [
+        { value: 100000000, label: "억" },
+        { value: 10000, label: "만" },
+        { value: 1000, label: "천" }
+      ];
+
+      let rest = Math.floor(amount);
+      const parts = [];
+
+      for (const u of units) {
+        if (rest >= u.value) {
+          const count = Math.floor(rest / u.value);
+          parts.push(`${count.toLocaleString("ko-KR")}${u.label}`);
+          rest %= u.value;
+        }
+      }
+
+      if (rest > 0) {
+        parts.push(rest.toLocaleString("ko-KR"));
+      }
+
+      return `${parts.join(" ")}${suffix}`;
+    }
+
+    function updateBudgetInputDisplay(inputEl, labelEl, suffix) {
+      const rawDigits = String(inputEl.value || "").replace(/[^\d]/g, "");
+      if (!rawDigits) {
+        inputEl.value = "";
+        labelEl.textContent = `0${suffix}`;
+        labelEl.classList.add("empty");
+        return 0;
+      }
+
+      const num = parseInt(rawDigits, 10) || 0;
+      inputEl.value = num.toLocaleString("ko-KR");
+      labelEl.textContent = formatKoreanCurrency(num, suffix);
+      labelEl.classList.toggle("empty", num === 0);
+      return num;
     }
 
     function formatKstDateTime(dateObj) {
@@ -443,27 +621,101 @@
       const phpRate = parseFloat(phpInput.value) || 0;
       const grandmaRate = parseFloat(grandmaInput.value) || 0;
 
-      const targetPeso = 10000;
-      const grandmaCost = grandmaRate > 0 ? (targetPeso / grandmaRate) * prefRate : 0;
-      const travelogCost = targetPeso * phpRate;
+      const krwBudget = updateBudgetInputDisplay(krwBudgetInput, krwKoreanText, "원");
+      const usdBudget = updateBudgetInputDisplay(usdBudgetInput, usdKoreanText, "달러");
+      const hasKrw = krwBudget > 0;
+      const hasUsd = usdBudget > 0;
 
-      document.getElementById("grandmaResult").textContent = `${formatNum(grandmaCost, 2)} 원`;
-      document.getElementById("travelogResult").textContent = `${formatNum(travelogCost, 0)} 원`;
+      const krwGrandmaPeso = (prefRate > 0 && grandmaRate > 0)
+        ? (krwBudget / prefRate) * grandmaRate
+        : 0;
+      const krwTravelogPeso = phpRate > 0 ? (krwBudget / phpRate) : 0;
+      const usdGrandmaPeso = usdBudget * grandmaRate;
 
-      const diff = Math.abs(grandmaCost - travelogCost);
-      const banner = document.getElementById("diffBanner");
+      rightCard.classList.remove("disabled-box");
 
-      if (grandmaCost === 0 || travelogCost === 0) {
-        banner.textContent = "환율 값을 입력해 주세요.";
+      // 1. 둘 다 비어있을 때
+      if (!hasKrw && !hasUsd) {
+        leftCardLabel.textContent = "할머니 환전 기준";
+        leftCardValue.textContent = "- ₱";
+        leftCardSub.textContent = "예산을 입력해 주세요.";
+
+        rightCardLabel.textContent = "트래블로그 기준";
+        rightCardValue.textContent = "- ₱";
+        rightCardSub.textContent = "예산을 입력해 주세요.";
+
+        resultBanner.textContent = "원화 예산 또는 달러 지폐 예산을 입력해 주세요.";
         return;
       }
 
-      if (travelogCost < grandmaCost) {
-        banner.textContent = `트래블로그가 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
-      } else if (grandmaCost < travelogCost) {
-        banner.textContent = `할머니 예상환전이 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
+      // 2. 달러 지폐만 입력한 경우
+      if (!hasKrw && hasUsd) {
+        leftCardLabel.textContent = "달러 지폐 → 할머니 환전";
+        leftCardValue.textContent = `${formatNum(usdGrandmaPeso, 1)} ₱`;
+        leftCardSub.textContent = `보유 달러 $${formatNum(usdBudget, 0)} × ${formatNum(grandmaRate, 2)} PHP`;
+
+        rightCard.classList.add("disabled-box");
+        rightCardLabel.textContent = "달러 지폐 → 트래블로그";
+        rightCardValue.textContent = "사용 불가";
+        rightCardSub.textContent = "현금 달러 지폐는 트래블로그 직접 사용이 불가합니다.";
+
+        resultBanner.textContent =
+          `달러 지폐 $${formatNum(usdBudget, 0)} 할머니 환전 시 총 ${formatNum(usdGrandmaPeso, 1)} ₱ 수령 예상`;
+        return;
+      }
+
+      // 3. 원화 예산만 입력한 경우
+      if (hasKrw && !hasUsd) {
+        const krwGrandmaUsd = prefRate > 0 ? (krwBudget / prefRate) : 0;
+
+        leftCardLabel.textContent = "원화 → 달러 이중환전 (할머니 예상환율)";
+        leftCardValue.textContent = `${formatNum(krwGrandmaPeso, 1)} ₱`;
+        leftCardSub.textContent = `환산 달러: 약 $${formatNum(krwGrandmaUsd, 2)}`;
+
+        rightCardLabel.textContent = "원화 → 트래블로그";
+        rightCardValue.textContent = `${formatNum(krwTravelogPeso, 1)} ₱`;
+        rightCardSub.textContent = `투입 원화: ${formatNum(krwBudget, 0)} 원`;
+
+        const diff = Math.abs(krwGrandmaPeso - krwTravelogPeso);
+        const krwDiff = diff * phpRate;
+
+        if (krwGrandmaPeso === 0 || krwTravelogPeso === 0) {
+          resultBanner.textContent = "환율 값을 입력해 주세요.";
+        } else if (krwTravelogPeso > krwGrandmaPeso) {
+          resultBanner.textContent =
+            `총 예산 기준 → 원화 트래블로그가 약 ${formatNum(diff, 1)} ₱ (약 ${formatNum(krwDiff, 0)}원 상당) 더 유리`;
+        } else if (krwGrandmaPeso > krwTravelogPeso) {
+          resultBanner.textContent =
+            `총 예산 기준 → 달러 이중환전(할머니 예상환율)이 약 ${formatNum(diff, 1)} ₱ (약 ${formatNum(krwDiff, 0)}원 상당) 더 유리`;
+        } else {
+          resultBanner.textContent = "두 방식의 예상 페소가 동일합니다.";
+        }
+        return;
+      }
+
+      // 4. 원화 + 달러 모두 입력한 경우
+      const totalAllGrandma = usdGrandmaPeso + krwGrandmaPeso;
+      const totalMixed = usdGrandmaPeso + krwTravelogPeso;
+
+      leftCardLabel.textContent = "달러 할머니 환전 + 원화 달러 이중환전";
+      leftCardValue.textContent = `${formatNum(totalAllGrandma, 1)} ₱`;
+      leftCardSub.textContent = `달러 ${formatNum(usdGrandmaPeso, 1)} ₱ + 원화 ${formatNum(krwGrandmaPeso, 1)} ₱`;
+
+      rightCardLabel.textContent = "달러 할머니 환전 + 원화 트래블로그";
+      rightCardValue.textContent = `${formatNum(totalMixed, 1)} ₱`;
+      rightCardSub.textContent = `달러 ${formatNum(usdGrandmaPeso, 1)} ₱ + 트래블로그 ${formatNum(krwTravelogPeso, 1)} ₱`;
+
+      const totalDiff = Math.abs(totalAllGrandma - totalMixed);
+      const totalKrwDiff = totalDiff * phpRate;
+
+      if (totalMixed > totalAllGrandma) {
+        resultBanner.textContent =
+          `총 예산 기준 → 달러 할머니 환전 + 원화 트래블로그 조합이 약 ${formatNum(totalDiff, 1)} ₱ (약 ${formatNum(totalKrwDiff, 0)}원 상당) 더 유리`;
+      } else if (totalAllGrandma > totalMixed) {
+        resultBanner.textContent =
+          `총 예산 기준 → 달러·원화 모두 할머니 환전 조합이 약 ${formatNum(totalDiff, 1)} ₱ (약 ${formatNum(totalKrwDiff, 0)}원 상당) 더 유리`;
       } else {
-        banner.textContent = "두 방식의 만페소당 비용이 동일합니다.";
+        resultBanner.textContent = "총 예산 기준 두 조합의 예상 페소가 동일합니다.";
       }
     }
 
@@ -518,18 +770,20 @@
           const baseTimeText = formatKstDateTime(effectiveDate);
 
           rateStatus.textContent = `고시 기준: ${baseTimeText}`;
-          rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
+          rateBaseTimeNote.textContent =
+            "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다. 달러 환전 시 우대율(1.00175배)이 적용됩니다.";
         } else {
           throw new Error("Missing data");
         }
       } catch (err) {
         rateStatus.textContent = "조회 지연/실패 (수동 입력 가능)";
-        rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
+        rateBaseTimeNote.textContent =
+          "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다. 달러 환전 시 우대율(1.00175배)이 적용됩니다.";
       }
       calculateExchange();
     }
 
-    [usdInput, phpInput, grandmaInput].forEach((el) => {
+    [usdInput, phpInput, grandmaInput, krwBudgetInput, usdBudgetInput].forEach((el) => {
       el.addEventListener("input", calculateExchange);
     });
 
