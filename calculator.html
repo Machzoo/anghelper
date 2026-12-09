@@ -14,7 +14,7 @@
       --border: #e5e7eb;
       --accent-bg: #eff6ff;
     }
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
@@ -155,7 +155,7 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      margin-bottom: 14px;
+      margin-bottom: 18px;
       border-bottom: 1px solid var(--border);
       padding-bottom: 12px;
     }
@@ -187,11 +187,27 @@
       border-color: var(--primary);
       color: var(--primary);
     }
+    .block-title {
+      font-size: 0.92rem;
+      font-weight: 800;
+      color: #111827;
+      margin: 0 0 10px;
+    }
     .input-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 12px;
       margin-bottom: 18px;
+    }
+    .budget-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+      padding: 14px;
+      border-radius: 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
     }
     .field {
       display: flex;
@@ -209,22 +225,38 @@
       border-radius: 8px;
       font-size: 1rem;
       font-weight: 600;
+      background: #ffffff;
     }
     .field input:focus {
       outline: none;
       border-color: var(--primary);
     }
+    .budget-section {
+      margin-top: 18px;
+      padding-top: 18px;
+      border-top: 1px solid var(--border);
+    }
+    .budget-section-title {
+      font-size: 1rem;
+      font-weight: 800;
+      color: #111827;
+      margin: 0 0 12px;
+    }
     .result-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .result-box {
       border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px 16px;
       background: #f9fafb;
+    }
+    .result-box.disabled-box {
+      background: #f3f4f6;
+      border-style: dashed;
     }
     .result-box .label {
       font-size: 0.84rem;
@@ -236,17 +268,35 @@
       font-weight: 800;
       color: var(--text);
     }
+    .result-box.disabled-box .value {
+      color: #dc2626;
+      font-size: 1.1rem;
+    }
+    .result-box .sub-value {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
     .banner {
-      padding: 14px 16px;
+      padding: 13px 16px;
       border-radius: 10px;
       background: var(--accent-bg);
       border: 1px solid #bfdbfe;
       color: #1e3a8a;
       font-weight: 700;
-      font-size: 0.98rem;
+      font-size: 0.95rem;
+      margin-bottom: 14px;
+    }
+    .banner.warn {
+      background: #fef2f2;
+      border-color: #fecaca;
+      color: #991b1b;
+    }
+    .hidden {
+      display: none !important;
     }
     .formula-note {
-      margin-top: 12px;
+      margin-top: 14px;
       font-size: 0.8rem;
       color: var(--muted);
     }
@@ -342,18 +392,31 @@
         </div>
       </div>
 
+      <p class="block-title">환율 설정</p>
       <div class="input-grid">
         <div class="field">
-          <label for="usdRate">달러 환율</label>
+          <label for="usdRate">달러 환율 (KRW/USD)</label>
           <input type="number" id="usdRate" step="0.01" value="1322.3" />
         </div>
         <div class="field">
-          <label for="phpRate">페소 환율</label>
+          <label for="phpRate">페소 환율 (KRW/PHP)</label>
           <input type="number" id="phpRate" step="0.01" value="20.63" />
         </div>
         <div class="field">
-          <label for="grandmaRate">할머니 예상환율</label>
+          <label for="grandmaRate">할머니 예상환율 (PHP/USD)</label>
           <input type="number" id="grandmaRate" step="0.01" value="63.9" />
+        </div>
+      </div>
+
+      <p class="block-title">총 사용예산 입력 (지폐 보유 기준)</p>
+      <div class="budget-grid">
+        <div class="field">
+          <label for="krwBudget">원화 예산 (KRW)</label>
+          <input type="number" id="krwBudget" step="10000" min="0" placeholder="예: 1000000" value="1000000" />
+        </div>
+        <div class="field">
+          <label for="usdBudget">달러 지폐 예산 (USD)</label>
+          <input type="number" id="usdBudget" step="10" min="0" placeholder="예: 500 (없으면 비워두기)" value="" />
         </div>
       </div>
 
@@ -367,11 +430,68 @@
           <div class="value" id="travelogResult">- 원</div>
         </div>
       </div>
+      <div class="banner" id="unitDiffBanner">계산 중...</div>
 
-      <div class="banner" id="diffBanner">계산 중...</div>
+      <!-- 원화 예산 결과 섹션 -->
+      <div class="budget-section" id="krwSection">
+        <h2 class="budget-section-title">원화 예산 환전 비교</h2>
+        <div class="result-grid">
+          <div class="result-box">
+            <div class="label">원화 → 달러 이중환전 (할머니 예상환율)</div>
+            <div class="value" id="krwGrandmaPeso">- ₱</div>
+            <div class="sub-value" id="krwGrandmaUsdNote">-</div>
+          </div>
+          <div class="result-box">
+            <div class="label">원화 → 트래블로그</div>
+            <div class="value" id="krwTravelogPeso">- ₱</div>
+            <div class="sub-value" id="krwTravelogNote">-</div>
+          </div>
+        </div>
+        <div class="banner" id="krwBudgetBanner">계산 중...</div>
+      </div>
+
+      <!-- 달러 지폐 예산 결과 섹션 -->
+      <div class="budget-section hidden" id="usdSection">
+        <h2 class="budget-section-title">달러 지폐 환전 결과</h2>
+        <div class="result-grid">
+          <div class="result-box">
+            <div class="label">달러 지폐 → 할머니 환전</div>
+            <div class="value" id="usdGrandmaPeso">- ₱</div>
+            <div class="sub-value" id="usdGrandmaNote">-</div>
+          </div>
+          <div class="result-box disabled-box">
+            <div class="label">달러 지폐 → 트래블로그</div>
+            <div class="value">사용 불가</div>
+            <div class="sub-value">현금 달러 지폐는 트래블로그 직접 입금·결제가 불가합니다.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 원화 + 달러 모두 입력 시 총합 섹션 -->
+      <div class="budget-section hidden" id="totalSection">
+        <h2 class="budget-section-title">원화 + 달러 합산 총 예상 페소</h2>
+        <div class="result-grid">
+          <div class="result-box">
+            <div class="label">달러 할머니 환전 + 원화 달러 이중환전</div>
+            <div class="value" id="totalAllGrandmaPeso">- ₱</div>
+            <div class="sub-value" id="totalAllGrandmaNote">-</div>
+          </div>
+          <div class="result-box">
+            <div class="label">달러 할머니 환전 + 원화 트래블로그</div>
+            <div class="value" id="totalMixedPeso">- ₱</div>
+            <div class="sub-value" id="totalMixedNote">-</div>
+          </div>
+        </div>
+        <div class="banner" id="totalBanner">계산 중...</div>
+      </div>
+
+      <!-- 둘 다 0일 때 안내 -->
+      <div class="banner warn hidden" id="emptyBudgetBanner">
+        원화 예산 또는 달러 지폐 예산을 입력해 주세요.
+      </div>
 
       <div class="formula-note" id="rateBaseTimeNote">
-- 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.
+        * 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다. 달러 환전 시 우대율(1.00175배)이 적용됩니다.
       </div>
     </section>
   </main>
@@ -413,8 +533,15 @@
     const usdInput = document.getElementById("usdRate");
     const phpInput = document.getElementById("phpRate");
     const grandmaInput = document.getElementById("grandmaRate");
+    const krwBudgetInput = document.getElementById("krwBudget");
+    const usdBudgetInput = document.getElementById("usdBudget");
     const rateStatus = document.getElementById("rateStatus");
     const rateBaseTimeNote = document.getElementById("rateBaseTimeNote");
+
+    const krwSection = document.getElementById("krwSection");
+    const usdSection = document.getElementById("usdSection");
+    const totalSection = document.getElementById("totalSection");
+    const emptyBudgetBanner = document.getElementById("emptyBudgetBanner");
 
     function formatNum(num, decimals = 0) {
       if (!isFinite(num)) return "-";
@@ -443,6 +570,12 @@
       const phpRate = parseFloat(phpInput.value) || 0;
       const grandmaRate = parseFloat(grandmaInput.value) || 0;
 
+      const krwBudget = Math.max(0, parseFloat(krwBudgetInput.value) || 0);
+      const usdBudget = Math.max(0, parseFloat(usdBudgetInput.value) || 0);
+      const hasKrw = krwBudget > 0;
+      const hasUsd = usdBudget > 0;
+
+      // 1. 만 페소 당 기준 비교
       const targetPeso = 10000;
       const grandmaCost = grandmaRate > 0 ? (targetPeso / grandmaRate) * prefRate : 0;
       const travelogCost = targetPeso * phpRate;
@@ -450,20 +583,92 @@
       document.getElementById("grandmaResult").textContent = `${formatNum(grandmaCost, 2)} 원`;
       document.getElementById("travelogResult").textContent = `${formatNum(travelogCost, 0)} 원`;
 
-      const diff = Math.abs(grandmaCost - travelogCost);
-      const banner = document.getElementById("diffBanner");
+      const unitDiff = Math.abs(grandmaCost - travelogCost);
+      const unitBanner = document.getElementById("unitDiffBanner");
 
       if (grandmaCost === 0 || travelogCost === 0) {
-        banner.textContent = "환율 값을 입력해 주세요.";
-        return;
+        unitBanner.textContent = "환율 값을 입력해 주세요.";
+      } else if (travelogCost < grandmaCost) {
+        unitBanner.textContent = `트래블로그가 만페소당 약 ${formatNum(unitDiff, 0)}원 만큼 이득`;
+      } else if (grandmaCost < travelogCost) {
+        unitBanner.textContent = `할머니 예상환전이 만페소당 약 ${formatNum(unitDiff, 0)}원 만큼 이득`;
+      } else {
+        unitBanner.textContent = "두 방식의 만페소당 비용이 동일합니다.";
       }
 
-      if (travelogCost < grandmaCost) {
-        banner.textContent = `트래블로그가 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
-      } else if (grandmaCost < travelogCost) {
-        banner.textContent = `할머니 예상환전이 만페소당 약 ${formatNum(diff, 0)}원 만큼 이득`;
-      } else {
-        banner.textContent = "두 방식의 만페소당 비용이 동일합니다.";
+      // 섹션 표시 제어
+      krwSection.classList.toggle("hidden", !hasKrw);
+      usdSection.classList.toggle("hidden", !hasUsd);
+      totalSection.classList.toggle("hidden", !(hasKrw && hasUsd));
+      emptyBudgetBanner.classList.toggle("hidden", hasKrw || hasUsd);
+
+      // 2. 원화 예산 계산
+      const krwGrandmaPeso = (prefRate > 0 && grandmaRate > 0)
+        ? (krwBudget / prefRate) * grandmaRate
+        : 0;
+      const krwTravelogPeso = phpRate > 0 ? (krwBudget / phpRate) : 0;
+      const krwGrandmaUsd = prefRate > 0 ? (krwBudget / prefRate) : 0;
+
+      if (hasKrw) {
+        document.getElementById("krwGrandmaPeso").textContent = `${formatNum(krwGrandmaPeso, 1)} ₱`;
+        document.getElementById("krwGrandmaUsdNote").textContent =
+          `환산 달러: 약 $${formatNum(krwGrandmaUsd, 2)}`;
+        document.getElementById("krwTravelogPeso").textContent = `${formatNum(krwTravelogPeso, 1)} ₱`;
+        document.getElementById("krwTravelogNote").textContent =
+          `투입 예산: ${formatNum(krwBudget, 0)} 원`;
+
+        const krwPesoDiff = Math.abs(krwGrandmaPeso - krwTravelogPeso);
+        const krwKrwDiff = krwPesoDiff * phpRate;
+        const krwBanner = document.getElementById("krwBudgetBanner");
+
+        if (krwGrandmaPeso === 0 || krwTravelogPeso === 0) {
+          krwBanner.textContent = "환율 값을 입력해 주세요.";
+        } else if (krwTravelogPeso > krwGrandmaPeso) {
+          krwBanner.textContent =
+            `원화 ${formatNum(krwBudget, 0)}원 기준 → 트래블로그가 약 ${formatNum(krwPesoDiff, 1)} ₱ (약 ${formatNum(krwKrwDiff, 0)}원 상당) 더 유리`;
+        } else if (krwGrandmaPeso > krwTravelogPeso) {
+          krwBanner.textContent =
+            `원화 ${formatNum(krwBudget, 0)}원 기준 → 달러 이중환전(할머니 예상환율)이 약 ${formatNum(krwPesoDiff, 1)} ₱ (약 ${formatNum(krwKrwDiff, 0)}원 상당) 더 유리`;
+        } else {
+          krwBanner.textContent = "원화 예산 기준 두 방식의 예상 페소가 동일합니다.";
+        }
+      }
+
+      // 3. 달러 지폐 예산 계산
+      const usdGrandmaPeso = usdBudget * grandmaRate;
+
+      if (hasUsd) {
+        document.getElementById("usdGrandmaPeso").textContent = `${formatNum(usdGrandmaPeso, 1)} ₱`;
+        document.getElementById("usdGrandmaNote").textContent =
+          `보유 달러 $${formatNum(usdBudget, 0)} × ${formatNum(grandmaRate, 2)} PHP`;
+      }
+
+      // 4. 원화 + 달러 모두 있을 때 총합 비교
+      if (hasKrw && hasUsd) {
+        const totalAllGrandma = usdGrandmaPeso + krwGrandmaPeso;
+        const totalMixed = usdGrandmaPeso + krwTravelogPeso;
+
+        document.getElementById("totalAllGrandmaPeso").textContent = `${formatNum(totalAllGrandma, 1)} ₱`;
+        document.getElementById("totalAllGrandmaNote").textContent =
+          `달러 ${formatNum(usdGrandmaPeso, 1)} ₱ + 원화 ${formatNum(krwGrandmaPeso, 1)} ₱`;
+
+        document.getElementById("totalMixedPeso").textContent = `${formatNum(totalMixed, 1)} ₱`;
+        document.getElementById("totalMixedNote").textContent =
+          `달러 ${formatNum(usdGrandmaPeso, 1)} ₱ + 트래블로그 ${formatNum(krwTravelogPeso, 1)} ₱`;
+
+        const totalDiff = Math.abs(totalAllGrandma - totalMixed);
+        const totalKrwDiff = totalDiff * phpRate;
+        const totalBanner = document.getElementById("totalBanner");
+
+        if (totalMixed > totalAllGrandma) {
+          totalBanner.textContent =
+            `총 예산 기준 → 달러 할머니 환전 + 원화 트래블로그 조합이 약 ${formatNum(totalDiff, 1)} ₱ (약 ${formatNum(totalKrwDiff, 0)}원 상당) 더 유리`;
+        } else if (totalAllGrandma > totalMixed) {
+          totalBanner.textContent =
+            `총 예산 기준 → 달러·원화 모두 할머니 환전 조합이 약 ${formatNum(totalDiff, 1)} ₱ (약 ${formatNum(totalKrwDiff, 0)}원 상당) 더 유리`;
+        } else {
+          totalBanner.textContent = "총 예산 기준 두 조합의 예상 페소가 동일합니다.";
+        }
       }
     }
 
@@ -518,18 +723,20 @@
           const baseTimeText = formatKstDateTime(effectiveDate);
 
           rateStatus.textContent = `고시 기준: ${baseTimeText}`;
-          rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
+          rateBaseTimeNote.textContent =
+            "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다. 달러 환전 시 우대율(1.00175배)이 적용됩니다.";
         } else {
           throw new Error("Missing data");
         }
       } catch (err) {
         rateStatus.textContent = "조회 지연/실패 (수동 입력 가능)";
-        rateBaseTimeNote.textContent = "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다.";
+        rateBaseTimeNote.textContent =
+          "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다. 달러 환전 시 우대율(1.00175배)이 적용됩니다.";
       }
       calculateExchange();
     }
 
-    [usdInput, phpInput, grandmaInput].forEach((el) => {
+    [usdInput, phpInput, grandmaInput, krwBudgetInput, usdBudgetInput].forEach((el) => {
       el.addEventListener("input", calculateExchange);
     });
 
