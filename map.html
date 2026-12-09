@@ -16,7 +16,7 @@
       --primary: #2563eb;
       --border: #e5e7eb;
     }
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
@@ -394,16 +394,7 @@
 
       <div class="info-table-wrap" id="placeInfoWrap">
         <table class="info-table">
-          <tbody>
-            <tr>
-              <th>장소명</th>
-              <td id="infoName"></td>
-            </tr>
-            <tr>
-              <th>상세 정보</th>
-              <td id="infoDesc"></td>
-            </tr>
-          </tbody>
+          <tbody id="placeInfoBody"></tbody>
         </table>
       </div>
 
@@ -456,7 +447,7 @@
         .replace(/"/g, "&quot;");
     }
 
-    function formatDescWithLinks(text) {
+    function formatTextWithLinks(text) {
       if (!text) return "-";
       const urlRegex = /(https?:\/\/[^\s<]+)/g;
       let result = "";
@@ -477,6 +468,23 @@
 
       result += escapeHtml(text.slice(lastIndex));
       return result.trim() ? result : "-";
+    }
+
+    function parseDescRows(descText) {
+      if (!descText || !String(descText).trim()) return [];
+      return String(descText)
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+        .map((line) => {
+          const idx = line.indexOf(":");
+          if (idx === -1) {
+            return { label: "정보", html: formatTextWithLinks(line) };
+          }
+          const label = line.slice(0, idx).trim();
+          const value = line.slice(idx + 1).trim();
+          return { label, html: formatTextWithLinks(value) };
+        });
     }
 
     function createCategoryIcon(category) {
@@ -502,8 +510,7 @@
       const searchInput = document.getElementById("placeSearch");
       const selectEl = document.getElementById("placeSelect");
       const infoWrap = document.getElementById("placeInfoWrap");
-      const infoName = document.getElementById("infoName");
-      const infoDesc = document.getElementById("infoDesc");
+      const infoBody = document.getElementById("placeInfoBody");
 
       const categories = ["전체", ...Object.keys(safeStyles)];
       let activeCategory = "전체";
@@ -511,6 +518,7 @@
 
       function hidePlaceInfo() {
         infoWrap.classList.remove("visible");
+        infoBody.innerHTML = "";
       }
 
       function showPlaceInfo(place, moveMap = false) {
@@ -518,8 +526,30 @@
           hidePlaceInfo();
           return;
         }
-        infoName.textContent = place.name;
-        infoDesc.innerHTML = formatDescWithLinks(place.desc || "");
+
+        const rows = [
+          { label: "장소명", html: escapeHtml(place.name) },
+          ...parseDescRows(place.desc)
+        ];
+
+        if (place.link && String(place.link).trim()) {
+          rows.push({
+            label: "좌표",
+            html: formatTextWithLinks(String(place.link).trim())
+          });
+        }
+
+        infoBody.innerHTML = rows
+          .map(
+            (row) => `
+              <tr>
+                <th>${escapeHtml(row.label)}</th>
+                <td>${row.html}</td>
+              </tr>
+            `
+          )
+          .join("");
+
         infoWrap.classList.add("visible");
 
         if (moveMap) {
@@ -535,7 +565,8 @@
             !keyword ||
             p.name.toLowerCase().includes(keyword) ||
             p.category.toLowerCase().includes(keyword) ||
-            (p.desc && p.desc.toLowerCase().includes(keyword));
+            (p.desc && p.desc.toLowerCase().includes(keyword)) ||
+            (p.link && p.link.toLowerCase().includes(keyword));
           return matchCat && matchText;
         });
 
