@@ -764,7 +764,7 @@
           const usdToPhp = Number(phpPerUsd);
           usdInput.value = Number(krwPerUsd).toFixed(2);
           phpInput.value = Number(krwPerUsd / usdToPhp).toFixed(2);
-          grandmaInput.value = (usdToPhp - 0.25).toFixed(2);
+          grandmaInput.value = (usdToPhp - 0.39).toFixed(2);
 
           const effectiveDate = baseDate && !isNaN(baseDate.getTime()) ? baseDate : new Date();
           const baseTimeText = formatKstDateTime(effectiveDate);
