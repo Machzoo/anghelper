@@ -39,19 +39,6 @@ window.FLIGHT_WATCHLIST = [
     destination: "클라크 (CRK)"
   },
   {
-    code: "KE5655",
-    aliases: ["KE5655", "KAL5655"],
-    airline: "대한항공",
-    logoKey: "koreanair",
-    takeoffTime: "이륙 시간 확인",
-    origin: "서울 / 인천 (ICN)",
-    originCode: "ICN",
-    destCode: "CRK",
-    durationMinutes: 230,
-    regionGroup: "seoul",
-    destination: "클라크 (CRK)"
-  },
-  {
     code: "OZ707",
     aliases: ["OZ707", "AAR707"],
     airline: "아시아나항공",

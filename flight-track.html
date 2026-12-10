@@ -19,7 +19,7 @@
       --group-divider: #334155;
       --row-hover: #f8faff;
     }
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
@@ -27,121 +27,8 @@
       color: var(--text);
       line-height: 1.45;
     }
-    header {
-      position: sticky;
-      top: 0;
-      z-index: 1000;
-      background: rgba(255, 255, 255, 0.96);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid #e2e8f0;
-    }
-    .nav-container {
-      max-width: 960px;
-      margin: 0 auto;
-      padding: 10px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .header-brand {
-      font-size: 0.92rem;
-      font-weight: 800;
-      color: #0f172a;
-      text-decoration: none;
-      letter-spacing: 0.02em;
-      white-space: nowrap;
-    }
-    .top-right-nav {
-      position: relative;
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      margin-left: auto;
-    }
-    .home-link-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 12px;
-      border-radius: 9px;
-      background: #eff6ff;
-      color: #1d4ed8;
-      font-size: 0.88rem;
-      font-weight: 700;
-      text-decoration: none;
-      border: 1px solid #bfdbfe;
-      white-space: nowrap;
-    }
-    .home-link-btn:hover {
-      background: #dbeafe;
-    }
-    .menu-toggle-btn {
-      width: 36px;
-      height: 36px;
-      border-radius: 9px;
-      border: 1px solid #cbd5e1;
-      background: #ffffff;
-      color: #0f172a;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      transition: background-color 0.15s ease, border-color 0.15s ease;
-    }
-    .menu-toggle-btn:hover,
-    .menu-toggle-btn[aria-expanded="true"] {
-      background: #f1f5f9;
-      border-color: #94a3b8;
-    }
-    .menu-popup {
-      display: none;
-      position: absolute;
-      top: calc(100% + 8px);
-      right: 0;
-      min-width: 224px;
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      border-radius: 14px;
-      padding: 8px;
-      box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
-      z-index: 1200;
-    }
-    .menu-popup.open {
-      display: block;
-    }
-    .menu-popup-header {
-      padding: 6px 10px 8px;
-      font-size: 0.76rem;
-      font-weight: 800;
-      color: var(--muted);
-      border-bottom: 1px solid #f1f5f9;
-      margin-bottom: 4px;
-    }
-    .menu-popup a {
-      display: flex;
-      flex-direction: column;
-      padding: 9px 11px;
-      border-radius: 9px;
-      text-decoration: none;
-      color: var(--text);
-      transition: background-color 0.12s ease;
-    }
-    .menu-popup a:hover {
-      background: #f8fafc;
-    }
-    .menu-popup a.active {
-      background: #eff6ff;
-      color: #1d4ed8;
-    }
-    .menu-popup-title {
-      font-size: 0.9rem;
-      font-weight: 700;
-    }
-    .menu-popup-sub {
-      font-size: 0.76rem;
-      color: var(--muted);
-      margin-top: 1px;
+    #siteHeader {
+      min-height: 57px;
     }
     main {
       max-width: 960px;
@@ -341,20 +228,6 @@
     }
 
     @media (max-width: 600px) {
-      .nav-container {
-        padding: 9px 12px;
-      }
-      .header-brand {
-        font-size: 0.84rem;
-      }
-      .home-link-btn {
-        padding: 6px 10px;
-        font-size: 0.8rem;
-      }
-      .menu-toggle-btn {
-        width: 34px;
-        height: 34px;
-      }
       main {
         padding: 12px 8px 40px;
       }
@@ -419,58 +292,8 @@
   </style>
 </head>
 <body>
-  <header>
-    <div class="nav-container">
-      <a href="index.html" class="header-brand">ANG HELPER</a>
-
-      <div class="top-right-nav" id="topRightNav">
-        <a href="index.html" class="home-link-btn">메인</a>
-        <button
-          type="button"
-          class="menu-toggle-btn"
-          id="menuToggleBtn"
-          aria-label="전체 메뉴 열기"
-          aria-expanded="false"
-          aria-controls="menuPopup"
-        >
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-            <rect x="2.5" y="2.5" width="4" height="4" rx="1" />
-            <rect x="9.5" y="2.5" width="4" height="4" rx="1" />
-            <rect x="2.5" y="9.5" width="4" height="4" rx="1" />
-            <rect x="9.5" y="9.5" width="4" height="4" rx="1" />
-          </svg>
-        </button>
-
-        <div class="menu-popup" id="menuPopup" role="menu">
-          <div class="menu-popup-header">바로가기 메뉴</div>
-          <a href="index.html" role="menuitem">
-            <span class="menu-popup-title">메인</span>
-            <span class="menu-popup-sub">홈 화면으로 이동</span>
-          </a>
-          <a href="calculator.html" role="menuitem">
-            <span class="menu-popup-title">환율 계산기</span>
-            <span class="menu-popup-sub">트래블로그 VS 달러 이중환전</span>
-          </a>
-          <a href="map.html" role="menuitem">
-            <span class="menu-popup-title">좌표 리스트</span>
-            <span class="menu-popup-sub">Bar, KTV, JTV 좌표</span>
-          </a>
-          <a href="partners.html" role="menuitem">
-            <span class="menu-popup-title">앙필 제휴</span>
-            <span class="menu-popup-sub">앙필 제휴 업체 위치 및 혜택 안내</span>
-          </a>
-          <a href="flight-track.html" class="active" role="menuitem">
-            <span class="menu-popup-title">비행 조회</span>
-            <span class="menu-popup-sub">클락행 상태 및 항적 지도</span>
-          </a>
-          <a href="bus.html" role="menuitem">
-            <span class="menu-popup-title">제네시스 버스</span>
-            <span class="menu-popup-sub">제네시스 버스 시간표 이미지</span>
-          </a>
-        </div>
-      </div>
-    </div>
-  </header>
+  <div id="siteHeader"></div>
+  <script src="js/header.js"></script>
 
   <main>
     <section class="panel">
@@ -510,39 +333,6 @@
   </main>
 
   <script>
-    const menuToggleBtn = document.getElementById("menuToggleBtn");
-    const menuPopup = document.getElementById("menuPopup");
-    const topRightNav = document.getElementById("topRightNav");
-
-    function setMenuOpen(open) {
-      menuPopup.classList.toggle("open", open);
-      menuToggleBtn.setAttribute("aria-expanded", String(open));
-    }
-
-    menuToggleBtn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const isOpen = menuPopup.classList.contains("open");
-      setMenuOpen(!isOpen);
-    });
-
-    menuPopup.addEventListener("click", (e) => {
-      if (e.target.closest("a")) {
-        setMenuOpen(false);
-      }
-    });
-
-    document.addEventListener("click", (e) => {
-      if (!topRightNav.contains(e.target)) {
-        setMenuOpen(false);
-      }
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        setMenuOpen(false);
-      }
-    });
-
     const AIRPORTS = {
       ICN: { lat: 37.4602, lon: 126.4407, name: "인천" },
       CJJ: { lat: 36.7166, lon: 127.4991, name: "청주" },
@@ -575,7 +365,8 @@
 
     const WATCHLIST = Array.isArray(window.FLIGHT_WATCHLIST) ? window.FLIGHT_WATCHLIST : [];
 
-    const STATE_POLL_MS = 45 * 1000;
+    const ONE_HOUR_MS = 60 * 60 * 1000;
+    const STATE_POLL_MS = 3 * 60 * 1000;
     const flightStore = {};
     const actionCells = {};
     let isRefreshingAll = false;
@@ -632,6 +423,36 @@
         toDeg(Math.atan2(z, Math.sqrt(x * x + y * y))),
         toDeg(Math.atan2(y, x))
       ];
+    }
+
+    function getScheduledTakeoffMs(takeoffTimeStr, nowMs = Date.now()) {
+      if (!takeoffTimeStr || typeof takeoffTimeStr !== "string") return null;
+      const match = /(\d{1,2}):(\d{2})/.exec(takeoffTimeStr.trim());
+      if (!match) return null;
+      const hours = Number(match[1]);
+      const minutes = Number(match[2]);
+      if (Number.isNaN(hours) || Number.isNaN(minutes)) return null;
+
+      const d = new Date(nowMs);
+      d.setHours(hours, minutes, 0, 0);
+      return d.getTime();
+    }
+
+    function resetStaleDailyRecordIfNeeded(item, record, nowMs = Date.now()) {
+      if (!record) return record;
+      const schedMs = getScheduledTakeoffMs(item.takeoffTime, nowMs);
+      if (schedMs === null) return record;
+
+      const preWindowStart = schedMs - ONE_HOUR_MS;
+      if (nowMs >= preWindowStart && record.landedAt && record.landedAt < preWindowStart) {
+        return {
+          ...record,
+          actualTakeoffAt: null,
+          landedAt: null,
+          hasEverAirborne: false
+        };
+      }
+      return record;
     }
 
     function extractApiTakeoffMs(statusInfo) {
@@ -699,13 +520,19 @@
       });
     }
 
-    async function checkAuxiliaryAdsb(aliases, hex = "", timeoutMs = 4000) {
+    async function checkAuxiliaryAdsb(aliases, hex = "", takeoffTime = "", originCode = "", timeoutMs = 4000) {
       const params = new URLSearchParams();
       if (Array.isArray(aliases) && aliases.length > 0) {
         params.set("aliases", aliases.join(","));
       }
       if (hex) {
         params.set("hex", hex.toLowerCase());
+      }
+      if (takeoffTime) {
+        params.set("takeoffTime", takeoffTime);
+      }
+      if (originCode) {
+        params.set("originCode", originCode);
       }
 
       const controller = new AbortController();
@@ -722,40 +549,90 @@
         if (Array.isArray(json.errors) && json.errors.length > 0) {
           console.warn(`${aliases.join("/")} 보조 피드 로그:`, json.errors.join(" | "));
         }
-        return json.statusInfo || null;
+        if (json && json.statusInfo) {
+          return {
+            ...json.statusInfo,
+            isLandedAtCrk: Boolean(json.landed || json.statusInfo.isLandedAtCrk)
+          };
+        }
+        return null;
       } finally {
         clearTimeout(timer);
       }
     }
 
-    function getFlightPhase(item, record) {
+    // 반환값: "before" | "airborne" | "landed" | "blank"
+    function getDisplayMode(item, rawRecord, nowMs = Date.now()) {
+      const record = resetStaleDailyRecordIfNeeded(item, rawRecord, nowMs);
       const st = record?.statusInfo;
-      if (st && st.isAirborne) return "airborne";
-      const est = computeEstimatedFlight(item, record);
-      if (est.hasSchedule && !est.isPastEta) {
+      const durationMs = (item.durationMinutes || 220) * 60 * 1000;
+      const landedAt = record?.landedAt || null;
+
+      // 1. 착륙 후 1시간 이내면 '착륙', 1시간이 넘으면 '공란'
+      if (landedAt) {
+        return nowMs <= landedAt + ONE_HOUR_MS ? "landed" : "blank";
+      }
+
+      // 2. 실시간 이륙/공중 신호가 있거나, 실제 이륙 시각 기준 비행 구간이면 'airborne'(Show Map)
+      const actualTakeoffMs = record?.actualTakeoffAt || null;
+      if (st?.isTakeoffConfirmed || st?.isAirborne) {
         return "airborne";
       }
-      if (est.hasSchedule && est.isPastEta) {
+      if (actualTakeoffMs && nowMs >= actualTakeoffMs && nowMs < actualTakeoffMs + durationMs + 15 * 60 * 1000) {
+        return "airborne";
+      }
+      if (actualTakeoffMs && nowMs >= actualTakeoffMs + durationMs + 15 * 60 * 1000) {
         return "landed";
       }
-      return record?.hasEverAirborne ? "landed" : "before";
+
+      // 3. 이륙 1시간 전 ~ 이륙 직전 구간이면 'before'(이륙 전)
+      const schedMs = getScheduledTakeoffMs(item.takeoffTime, nowMs);
+      if (schedMs !== null) {
+        const preWindowStart = schedMs - ONE_HOUR_MS;
+        if (nowMs >= preWindowStart && nowMs < schedMs) {
+          return "before";
+        }
+        if (nowMs >= schedMs && nowMs < schedMs + durationMs + 15 * 60 * 1000) {
+          return "airborne";
+        }
+      }
+
+      // 4. 그 외 시간대는 공란
+      return "blank";
+    }
+
+    function shouldQueryFlightApi(item, rawRecord, nowMs = Date.now()) {
+      const record = resetStaleDailyRecordIfNeeded(item, rawRecord, nowMs);
+      if (record?.landedAt && nowMs > record.landedAt + ONE_HOUR_MS) {
+        return false;
+      }
+      const mode = getDisplayMode(item, record, nowMs);
+      return mode === "before" || mode === "airborne" || mode === "landed";
+    }
+
+    function getFlightPhase(item, record) {
+      const mode = getDisplayMode(item, record);
+      return mode === "blank" ? "before" : mode;
     }
 
     function renderActionCell(item) {
       const td = actionCells[item.code];
       if (!td) return;
 
-      const record = flightStore[item.code] || {};
-      const phase = getFlightPhase(item, record);
+      const record = resetStaleDailyRecordIfNeeded(item, flightStore[item.code] || {});
+      flightStore[item.code] = record;
+      const mode = getDisplayMode(item, record);
 
-      if (phase === "airborne") {
+      if (mode === "airborne") {
         td.innerHTML = `<button type="button" class="show-map-btn">Show Map</button>`;
         const btn = td.querySelector(".show-map-btn");
         btn.addEventListener("click", () => handleShowMap(item, btn));
-      } else if (phase === "landed") {
+      } else if (mode === "landed") {
         td.innerHTML = `<span class="status-badge status-landed">착륙</span>`;
-      } else {
+      } else if (mode === "before") {
         td.innerHTML = `<span class="status-badge status-before">이륙 전</span>`;
+      } else {
+        td.innerHTML = ``;
       }
     }
 
@@ -897,13 +774,20 @@
 
     async function refreshSingleFlightStatus(item, force = false) {
       const now = Date.now();
-      const prev = flightStore[item.code] || {
+      let prev = resetStaleDailyRecordIfNeeded(item, flightStore[item.code] || {
         icao24: "",
         statusInfo: null,
         actualTakeoffAt: null,
+        landedAt: null,
         hasEverAirborne: false,
         stateCheckedAt: 0
-      };
+      }, now);
+
+      if (!shouldQueryFlightApi(item, prev, now)) {
+        flightStore[item.code] = prev;
+        renderActionCell(item);
+        return prev;
+      }
 
       if (!force && prev.stateCheckedAt && (now - prev.stateCheckedAt) < STATE_POLL_MS) {
         renderActionCell(item);
@@ -912,7 +796,12 @@
 
       let freshStatus = null;
       try {
-        freshStatus = await checkAuxiliaryAdsb(item.aliases, prev.icao24 || "");
+        freshStatus = await checkAuxiliaryAdsb(
+          item.aliases,
+          prev.icao24 || "",
+          item.takeoffTime || "",
+          item.originCode || ""
+        );
       } catch (err) {
         console.warn(`${item.code} 보조 조회 생략:`, err.message);
       }
@@ -926,16 +815,24 @@
       );
 
       const statusInfo = hasValidLiveCoord ? freshStatus : prev.statusInfo;
-      const nowAirborne = Boolean(freshStatus?.isAirborne);
+      const nowAirborne = Boolean(freshStatus?.isTakeoffConfirmed || freshStatus?.isAirborne);
       const apiTakeoffMs = extractApiTakeoffMs(freshStatus);
-      const actualTakeoffAt = apiTakeoffMs || prev.actualTakeoffAt || null;
+      const actualTakeoffAt = apiTakeoffMs || prev.actualTakeoffAt || (nowAirborne && !prev.actualTakeoffAt ? now : null);
+      const hasEverAirborne = Boolean(prev.hasEverAirborne || nowAirborne);
+
+      let landedAt = prev.landedAt || null;
+      const est = computeEstimatedFlight(item, { ...prev, actualTakeoffAt }, now);
+      if (freshStatus?.isLandedAtCrk || (hasEverAirborne && est.hasSchedule && est.isPastEta)) {
+        landedAt = landedAt || now;
+      }
 
       const nextRecord = {
         ...prev,
         icao24: (freshStatus?.icao24 || prev.icao24 || "").toLowerCase(),
         statusInfo,
         actualTakeoffAt,
-        hasEverAirborne: Boolean(prev.hasEverAirborne || nowAirborne),
+        landedAt,
+        hasEverAirborne,
         stateCheckedAt: Date.now()
       };
 
