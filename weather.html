@@ -1,0 +1,284 @@
+<section id="local-status-card" class="status-card" aria-label="현지 상태">
+  <div class="status-header">
+    <div>
+      <span class="status-badge" id="overall-badge">확인 중</span>
+      <h2 class="status-title">앙헬레스 · 클락 현지 상태</h2>
+    </div>
+    <button type="button" id="refresh-status-btn" class="status-refresh-btn">새로고침</button>
+  </div>
+
+  <div class="status-grid">
+    <!-- 1. 날씨 및 강수 -->
+    <div class="status-box">
+      <div class="status-label">현재 날씨 · 강수</div>
+      <div class="status-value" id="weather-main">불러오는 중...</div>
+      <div class="status-sub" id="weather-rain">강수 정보 확인 중</div>
+    </div>
+
+    <!-- 2. 최근 지진 -->
+    <div class="status-box">
+      <div class="status-label">최근 지진 (루손 일대)</div>
+      <div class="status-value" id="quake-main">불러오는 중...</div>
+      <div class="status-sub" id="quake-sub">최근 7일 기준 조회 중</div>
+    </div>
+
+    <!-- 3. 태풍 · 기상 특보 -->
+    <div class="status-box">
+      <div class="status-label">태풍 · 기상 특보</div>
+      <div class="status-value" id="typhoon-main">PAGASA 확인</div>
+      <div class="status-sub">
+        <a href="https://www.pagasa.dost.gov.ph/" target="_blank" rel="noopener noreferrer">공식 기상청 특보 보기 ↗</a>
+      </div>
+    </div>
+
+    <!-- 4. 화산 경보 -->
+    <div class="status-box">
+      <div class="status-label">화산 활동 (PHIVOLCS)</div>
+      <div class="status-value" id="volcano-main">경보 레벨 확인</div>
+      <div class="status-sub">
+        <a href="https://www.phivolcs.dost.gov.ph/" target="_blank" rel="noopener noreferrer">화산지진연구소 공지 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="status-footer">
+    <span id="status-updated-at">업데이트: -</span>
+    <span>출처: Open-Meteo · USGS · PAGASA · PHIVOLCS</span>
+  </div>
+</section>
+
+<style>
+  .status-card {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    font-family: inherit;
+  }
+  .status-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .status-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #ecfdf5;
+    color: #047857;
+    margin-bottom: 4px;
+  }
+  .status-badge.warn {
+    background: #fef2f2;
+    color: #b91c1c;
+  }
+  .status-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #111827;
+  }
+  .status-refresh-btn {
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+    color: #111827;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .status-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .status-box {
+    background: #f9fafb;
+    border: 1px solid #f3f4f6;
+    border-radius: 10px;
+    padding: 10px;
+  }
+  .status-label {
+    font-size: 11px;
+    color: #6b7280;
+    margin-bottom: 4px;
+  }
+  .status-value {
+    font-size: 14px;
+    font-weight: 700;
+    color: #111827;
+    line-height: 1.35;
+  }
+  .status-sub {
+    font-size: 11px;
+    color: #4b5563;
+    margin-top: 4px;
+    line-height: 1.35;
+  }
+  .status-sub a {
+    color: #2563eb;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .status-footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #f3f4f6;
+    font-size: 11px;
+    color: #6b7280;
+  }
+  @media (max-width: 420px) {
+    .status-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+
+<script>
+(function () {
+  const LAT = 15.145;
+  const LNG = 120.588;
+
+  const WEATHER_DESC = {
+    0: "맑음",
+    1: "대체로 맑음",
+    2: "구름 조금",
+    3: "흐림",
+    45: "안개",
+    48: "짙은 안개",
+    51: "약한 이슬비",
+    53: "이슬비",
+    55: "강한 이슬비",
+    61: "약한 비",
+    63: "비",
+    65: "강한 비",
+    80: "소나기",
+    81: "강한 소나기",
+    82: "매우 강한 소나기",
+    95: "뇌우",
+    96: "우박 동반 뇌우",
+    99: "강한 뇌우"
+  };
+
+  function formatPHT(dateObj) {
+    return new Intl.DateTimeFormat("ko-KR", {
+      timeZone: "Asia/Manila",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit"
+    }).format(dateObj) + " (PHT)";
+  }
+
+  async function loadWeather() {
+    const url =
+      `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LNG}` +
+      `&current=temperature_2m,precipitation,weather_code&hourly=precipitation_probability&timezone=Asia%2FManila&forecast_days=1`;
+
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("날씨 조회 실패");
+    const data = await res.json();
+
+    const temp = data.current?.temperature_2m;
+    const precip = data.current?.precipitation ?? 0;
+    const code = data.current?.weather_code;
+    const desc = WEATHER_DESC[code] || `기상코드 ${code}`;
+
+    // 현재 시각 기준 강수 확률 찾기
+    const nowHourPrefix = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Manila",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit"
+    }).format(new Date()).replace(" ", "T").slice(0, 13);
+
+    const times = data.hourly?.time || [];
+    const probs = data.hourly?.precipitation_probability || [];
+    const idx = times.findIndex((t) => t.startsWith(nowHourPrefix));
+    const pop = idx >= 0 && probs[idx] != null ? probs[idx] : "-";
+
+    const rainStatusText = precip > 0 ? `현재 비 내림 (${precip} mm)` : "현재 강수 없음";
+    document.getElementById("weather-main").textContent = `${temp}°C · ${desc}`;
+    document.getElementById("weather-rain").textContent = `${rainStatusText} · 강수확률 ${pop}%`;
+
+    return { precip, code };
+  }
+
+  async function loadEarthquake() {
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    const url =
+      `https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson` +
+      `&starttime=${encodeURIComponent(sevenDaysAgo)}` +
+      `&latitude=${LAT}&longitude=${LNG}&maxradiuskm=300&minmagnitude=2.5`;
+
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("지진 조회 실패");
+    const data = await res.json();
+    const features = data.features || [];
+
+    if (features.length === 0) {
+      document.getElementById("quake-main").textContent = "최근 7일 M2.5+ 없음";
+      document.getElementById("quake-sub").textContent = "반경 300km 내 특이 지진 미관측";
+      return { latestMag: 0 };
+    }
+
+    const latest = features[0];
+    const mag = latest.properties?.mag ?? "-";
+    const place = latest.properties?.place || "루손 인근";
+    const timeStr = latest.properties?.time ? formatPHT(new Date(latest.properties.time)) : "";
+
+    document.getElementById("quake-main").textContent = `M${mag} · ${features.length}건`;
+    document.getElementById("quake-sub").textContent = `${place} (${timeStr})`;
+
+    return { latestMag: Number(mag) || 0 };
+  }
+
+  async function refreshAll() {
+    const badge = document.getElementById("overall-badge");
+    badge.textContent = "조회 중";
+    badge.classList.remove("warn");
+
+    const results = await Promise.allSettled([loadWeather(), loadEarthquake()]);
+    const weatherRes = results[0].status === "fulfilled" ? results[0].value : null;
+    const quakeRes = results[1].status === "fulfilled" ? results[1].value : null;
+
+    if (!weatherRes) {
+      document.getElementById("weather-main").textContent = "조회 오류";
+      document.getElementById("weather-rain").textContent = "잠시 후 다시 시도해 주세요";
+    }
+    if (!quakeRes) {
+      document.getElementById("quake-main").textContent = "조회 오류";
+      document.getElementById("quake-sub").textContent = "잠시 후 다시 시도해 주세요";
+    }
+
+    const isAlert =
+      (weatherRes && (weatherRes.precip >= 5 || weatherRes.code >= 95)) ||
+      (quakeRes && quakeRes.latestMag >= 5.0);
+
+    if (isAlert) {
+      badge.textContent = "기상·지진 주의";
+      badge.classList.add("warn");
+    } else if (weatherRes || quakeRes) {
+      badge.textContent = "정상 조회";
+    } else {
+      badge.textContent = "확인 필요";
+      badge.classList.add("warn");
+    }
+
+    document.getElementById("status-updated-at").textContent = `업데이트: ${formatPHT(new Date())}`;
+  }
+
+  document.getElementById("refresh-status-btn").addEventListener("click", refreshAll);
+  refreshAll();
+})();
+</script>
