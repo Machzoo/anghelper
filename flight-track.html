@@ -435,6 +435,13 @@
 
       const d = new Date(nowMs);
       d.setHours(hours, minutes, 0, 0);
+
+      // 자정(00:00)을 넘긴 시간대에 야간 출발편(예: 21:35)을 조회할 때
+      // 오늘 날짜로 계산되어 미래 시각이 되는 경우 어제 날짜로 보정
+      if (d.getTime() - nowMs > 12 * 60 * 60 * 1000) {
+        d.setDate(d.getDate() - 1);
+      }
+
       return d.getTime();
     }
 
@@ -444,7 +451,8 @@
       if (schedMs === null) return record;
 
       const preWindowStart = schedMs - ONE_HOUR_MS;
-      if (nowMs >= preWindowStart && record.landedAt && record.landedAt < preWindowStart) {
+      const prevRefMs = record.landedAt || record.actualTakeoffAt || null;
+      if (nowMs >= preWindowStart && prevRefMs && prevRefMs < preWindowStart) {
         return {
           ...record,
           actualTakeoffAt: null,
