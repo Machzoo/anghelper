@@ -485,7 +485,8 @@
     }
 
     function computeEstimatedFlight(item, record, nowMs = Date.now()) {
-      const takeoffMs = record?.actualTakeoffAt || null;
+      const schedMs = getScheduledTakeoffMs(item.takeoffTime, nowMs);
+      const takeoffMs = record?.actualTakeoffAt || schedMs || null;
       const durationMs = (item.durationMinutes || 220) * 60 * 1000;
 
       if (!takeoffMs) {
