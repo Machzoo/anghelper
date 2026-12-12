@@ -25,10 +25,11 @@ function buildServiceKeyParam(rawKey) {
   return encodeURIComponent(trimmed);
 }
 
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   try {
+    const query = req.query || {};
     const {
       date = "",
       dest = "",
@@ -41,7 +42,7 @@ export default async function handler(req, res) {
       numOfRows = "500",
       pageNo = "1",
       debug = "",
-    } = req.query;
+    } = query;
 
     const keyParam = buildServiceKeyParam(process.env.KAC_API_KEY);
     if (!keyParam) {
@@ -175,3 +176,7 @@ export default async function handler(req, res) {
             upstreamTotalCount: body?.totalCount ?? null,
             sampleItem: list[0] || null,
           }
+        : {}),
+    });
+  } catch (err) {
+    return res
