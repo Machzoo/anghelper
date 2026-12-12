@@ -3,8 +3,8 @@ export default async function handler(req, res) {
 
   try {
     const { date = "", dest = "CRK", airport = "" } = req.query;
-    const serviceKey = process.env.KAC_API_KEY || process.env.ICN_API_KEY;
-    if (!serviceKey) {
+    const rawKey = String(process.env.KAC_API_KEY || "").trim();
+    if (!rawKey) {
       return res.status(500).json({ error: "Missing KAC_API_KEY", flights: [] });
     }
 
@@ -19,31 +19,47 @@ export default async function handler(req, res) {
       numOfRows: "100",
       pageNo: "1",
     });
-    if (date) {
-      params.set("searchday", String(date));
-    }
-    if (origin) {
-      params.set("airport_code", origin);
-    }
+    if (date) params.set("searchday", String(date));
+    if (origin) params.set("airport_code", origin);
 
-    const decodedOrRawKey = (() => {
+    const keyParam = rawKey.includes("%") ? rawKey : encodeURIComponent(rawKey);
+    const baseUrl = "https://apis.data.go.kr/B551178/flight-status";
+    const endpoints = [
+      `${baseUrl}?serviceKey=${keyParam}&${params.toString()}`,
+      `${baseUrl}/arrival?serviceKey=${keyParam}&${params.toString()}`,
+    ];
+
+    let raw = null;
+    let lastStatus = 502;
+    let lastDetail = "";
+
+    for (const endpoint of endpoints) {
+      const upstream = await fetch(endpoint);
+      const bodyText = await upstream.text();
+      lastStatus = upstream.status;
+      lastDetail = bodyText.slice(0, 300);
+
+      if (!upstream.ok) continue;
+
       try {
-        return decodeURIComponent(serviceKey);
+        const parsed = JSON.parse(bodyText);
+        if (parsed?.response?.body) {
+          raw = parsed;
+          break;
+        }
       } catch {
-        return serviceKey;
+        // JSON이 아니면 다음 후보 시도
       }
-    })();
-
-    const endpoint = `https://apis.data.go.kr/B551178/flight-status/arrival?serviceKey=${encodeURIComponent(
-      decodedOrRawKey
-    )}&${params.toString()}`;
-
-    const upstream = await fetch(endpoint);
-    if (!upstream.ok) {
-      return res.status(502).json({ error: `KAC upstream status ${upstream.status}`, flights: [] });
     }
 
-    const raw = await upstream.json();
+    if (!raw) {
+      return res.status(502).json({
+        error: `KAC upstream status ${lastStatus}`,
+        detail: lastDetail,
+        flights: [],
+      });
+    }
+
     const rawItems = raw?.response?.body?.items;
     const list = Array.isArray(rawItems)
       ? rawItems
@@ -55,24 +71,26 @@ export default async function handler(req, res) {
 
     const flights = list
       .filter((it) => {
-        const depCode = String(it.depAirportCode || "").trim().toUpperCase();
+        const depCode = String(it.depAirportCode || it.airportCode || "").trim().toUpperCase();
         const arrCode = String(it.arrAirportCode || "").trim().toUpperCase();
         const matchesOrigin = !origin || depCode === origin;
-        const matchesDest = arrCode === targetDest;
+        const matchesDest = !arrCode || arrCode === targetDest;
         return matchesOrigin && matchesDest;
       })
       .map((it) => {
-        const scheduledTime = String(it.scheduledatetime || "").replace(/\D/g, "").slice(-4);
-        const estimatedTime = String(it.estimateddatetime || "").replace(/\D/g, "").slice(-4);
-        const remark = String(it.rmkKor || "").trim();
+        const scheduledTime = String(it.scheduledatetime || it.scheduleDateTime || "")
+          .replace(/\D/g, "")
+          .slice(-4);
+        const estimatedTime = String(it.estimateddatetime || it.estimatedDateTime || "")
+          .replace(/\D/g, "")
+          .slice(-4);
+        const remark = String(it.rmkKor || it.remark || "").trim();
         const io = String(it.io || "").trim().toUpperCase();
-
-        // 출발 확정 여부: rmkKor이 '출발'이거나(또는 출도착 io가 'OUT'이고 실제/변경시간이 있는 경우)
         const isDeparted = remark.includes("출발") || (io === "OUT" && Boolean(estimatedTime));
         const actualTakeoffTime = isDeparted ? estimatedTime || scheduledTime : "";
 
         return {
-          flightNumber: String(it.flightid || "").trim().toUpperCase(),
+          flightNumber: String(it.flightid || it.flightId || "").trim().toUpperCase(),
           scheduledTime,
           estimatedTime,
           actualTakeoffTime,
@@ -85,7 +103,6 @@ export default async function handler(req, res) {
   } catch (err) {
     return res.status(500).json({
       error: err?.message || "KAC request error",
-      cause: err?.cause?.code || err?.cause?.message || null,
       flights: [],
     });
   }
