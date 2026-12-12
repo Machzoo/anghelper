@@ -16,7 +16,6 @@ let isRefreshing = false;
 let isPollingAdsb = false;
 let activeFlights = [];
 
-// 편별 ADS-B 착륙 확정 상태 및 마지막 폴링 시각 저장
 const adsbLandedByFlight = new Map();
 const lastAdsbPollAtByFlight = new Map();
 
@@ -30,23 +29,13 @@ const REGION_ORDER = {
   CJJ: 3
 };
 
-// 한국 -> 클락(CRK) 예상 비행시간(분)
 const FLIGHT_DURATION_MINUTES = 220;
-
-// 실제 이륙 시각 이후 ADS-B 조회 시작 기준(3시간 = 180분)
 const ADSB_START_AFTER_TAKEOFF_MIN = 180;
-
-// ADS-B 배경 폴링 주기(3분)
 const ADSB_POLL_INTERVAL_MS = 3 * 60 * 1000;
-
-// 클락(CRK) 착륙 근접 감지용 좁은 시간 창(도착 예정 시각 전후 분)
 const LANDING_WINDOW_BEFORE_MIN = 5;
 const LANDING_WINDOW_AFTER_MIN = 5;
-
-// 늦게 도착할 때 지도상 과도한 선행 방지를 위한 진행률 상한(%)
 const MAX_ENROUTE_PROGRESS_PCT = 95;
 
-// 공항 좌표(SVG 300x76 경로 뷰박스 기준 정규화 좌표)
 const AIRPORT_POINTS = {
   ICN: { x: 46, y: 20, label: "ICN" },
   PUS: { x: 64, y: 40, label: "PUS" },
@@ -137,8 +126,8 @@ function formatMinutesToHhMm(totalMinutes) {
 function elapsedMinutesFrom(baseMins, nowMins) {
   if (typeof baseMins !== "number" || typeof nowMins !== "number") return null;
   let diff = nowMins - baseMins;
-  if (diff < -720) diff += 1440;
-  if (diff > 720) diff -= 1440;
+  if (diff < -180) diff += 1440;
+  if (diff > 1260) diff -= 1440;
   return diff;
 }
 
@@ -157,9 +146,6 @@ function getFlightKey(item) {
   return canonicalFlightCode(primary);
 }
 
-/**
- * 4단계(BLANK | PRE_DEPARTURE | SHOW_MAP | LANDED) 및 진행률 계산
- */
 function computeFlightStageState(item, now = new Date()) {
   const actualHhMm = formatTimeHhMm(item.actualTakeoffTime);
   const effectiveSchedHhMm = formatTimeHhMm(item.revisedTakeoffTime || item.takeoffTime);
@@ -167,7 +153,6 @@ function computeFlightStageState(item, now = new Date()) {
   const flightKey = getFlightKey(item);
   const isAdsbLanded = Boolean(adsbLandedByFlight.get(flightKey));
 
-  // 3 & 4단계: 이륙 이후(SHOW_MAP -> LANDED)
   if (isDepartedByStatus) {
     const takeoffHhMm = actualHhMm || effectiveSchedHhMm;
     const takeoffMins = timeToMinutes(takeoffHhMm);
@@ -178,13 +163,11 @@ function computeFlightStageState(item, now = new Date()) {
       const etaMins = takeoffMins + FLIGHT_DURATION_MINUTES;
       const etaHhMm = formatMinutesToHhMm(etaMins);
 
-      const diffToEta = nowMins - etaMins;
-      const wrappedDiffToEta =
-        diffToEta < -720 ? diffToEta + 1440 : diffToEta > 720 ? diffToEta - 1440 : diffToEta;
-
+      const diffToEta = typeof elapsed === "number" ? elapsed - FLIGHT_DURATION_MINUTES : null;
       const isNearCrkArrival =
-        wrappedDiffToEta >= -LANDING_WINDOW_BEFORE_MIN &&
-        wrappedDiffToEta <= LANDING_WINDOW_AFTER_MIN;
+        typeof diffToEta === "number" &&
+        diffToEta >= -LANDING_WINDOW_BEFORE_MIN &&
+        diffToEta <= LANDING_WINDOW_AFTER_MIN;
       const isPastEta = typeof elapsed === "number" && elapsed >= FLIGHT_DURATION_MINUTES;
 
       if (isAdsbLanded || isNearCrkArrival || isPastEta) {
@@ -227,7 +210,6 @@ function computeFlightStageState(item, now = new Date()) {
     };
   }
 
-  // 1 & 2단계: 이륙 전(BLANK vs PRE_DEPARTURE)
   const minsLeft = minutesUntilScheduled(effectiveSchedHhMm, now);
   if (typeof minsLeft === "number" && minsLeft <= 60) {
     return {
@@ -494,7 +476,7 @@ function renderShowMapHtml(item, stageState) {
 function renderStatusBadgeHtml(item, stageState) {
   if (stageState.stage === "LANDED") {
     const etaText = stageState.etaHhMm ? ` (${stageState.etaHhMm})` : "";
-    const srcText = stageState.source === "ADS-B" ? "ADS-B 감지" : "추정치 기준";
+    const srcText = stageState.source === "ADS-B" ? "ADS-B 착륙확인" : "시간추정 기준";
     return `
       <div class="stage-cell">
         <span class="status-badge status-landed">착륙${etaText}</span>
@@ -640,10 +622,6 @@ function formatClockWithSeconds(ms) {
   });
 }
 
-/**
- * 수동 새로고침 / 출발이륙시간 & 진행률(위치) 갱신 전용
- * (ADS-B 콜사인 조회는 하지 않고, 현재 시각 기준 달성률·위치만 다시 계산)
- */
 async function refreshDepartureTimes() {
   if (isRefreshing) return;
   isRefreshing = true;
@@ -685,11 +663,6 @@ async function refreshDepartureTimes() {
   }
 }
 
-/**
- * 별도 3분 간격 ADS-B 폴링 루프:
- * 각 편 '실제 이륙 시각 + 3시간(180분)' 경과 후부터 조회하며,
- * 착륙으로 판별되면 해당 편은 더 이상 조회하지 않음.
- */
 async function pollAdsbForEligibleFlights() {
   if (isPollingAdsb || !Array.isArray(activeFlights) || activeFlights.length === 0) {
     return;
@@ -705,7 +678,7 @@ async function pollAdsbForEligibleFlights() {
     for (const item of activeFlights) {
       const flightKey = getFlightKey(item);
       if (!flightKey || adsbLandedByFlight.get(flightKey)) {
-        continue; // 이미 착륙 판별된 편은 조회 중단
+        continue;
       }
 
       const takeoffHhMm = formatTimeHhMm(item.actualTakeoffTime);
@@ -714,12 +687,12 @@ async function pollAdsbForEligibleFlights() {
 
       const elapsedMin = elapsedMinutesFrom(takeoffMins, nowMins);
       if (typeof elapsedMin !== "number" || elapsedMin < ADSB_START_AFTER_TAKEOFF_MIN) {
-        continue; // 실제 이륙 시각 + 3시간 이전 편은 제외
+        continue;
       }
 
       const lastPollAt = lastAdsbPollAtByFlight.get(flightKey) || 0;
       if (nowMs - lastPollAt < ADSB_POLL_INTERVAL_MS) {
-        continue; // 3분 간격 준수
+        continue;
       }
 
       lastAdsbPollAtByFlight.set(flightKey, nowMs);
@@ -744,7 +717,6 @@ if (refreshBtn) {
   refreshBtn.addEventListener("click", refreshDepartureTimes);
 }
 
-// 초기 진입 시 캐시된 야간 항공편이 있으면 즉시 먼저 그려 체감 속도 향상
 const initialDateStr = typeof getKstDateString === "function" ? getKstDateString() : "";
 const cachedFlights = readCachedFlights(initialDateStr, "CRK");
 if (cachedFlights && cachedFlights.length > 0) {
@@ -752,10 +724,8 @@ if (cachedFlights && cachedFlights.length > 0) {
 }
 renderTable();
 
-// 출발·이륙시간 및 위치 갱신 루프
 refreshDepartureTimes();
 setInterval(refreshDepartureTimes, POLL_MS || 60 * 1000);
 
-// ADS-B 콜사인 3분 간격 폴링 루프(수동 새로고침 버튼과 분리)
 pollAdsbForEligibleFlights();
 setInterval(pollAdsbForEligibleFlights, ADSB_POLL_INTERVAL_MS);
