@@ -69,7 +69,7 @@ function normalizeFlightRow(row) {
 
 function buildIcnApiUrl(serviceKey, targetDate, targetCity, targetFlightNumber) {
   const baseUrl =
-    "https://apis.data.go.kr/B551177/statusOfPassengerFlights/getPassengerDepartures";
+    "https://apis.data.go.kr/B551177/StatusOfPassengerFlightsDeOdp/getPassengerDeparturesDeOdp";
 
   const encodedKey = /%[0-9A-Fa-f]{2}/.test(serviceKey)
     ? serviceKey
