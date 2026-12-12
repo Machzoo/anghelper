@@ -1,8 +1,8 @@
-function getKstTodayYmd() {
-  const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
-  const y = kst.getUTCFullYear();
-  const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(kst.getUTCDate()).padStart(2, "0");
+function getKstBusinessDateYmd(now = new Date()) {
+  const kstMinus6h = new Date(now.getTime() + (9 - 6) * 60 * 60 * 1000);
+  const y = kstMinus6h.getUTCFullYear();
+  const m = String(kstMinus6h.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(kstMinus6h.getUTCDate()).padStart(2, "0");
   return `${y}${m}${d}`;
 }
 
@@ -12,7 +12,13 @@ function normalizeFlightCode(code) {
   return match ? `${match[1]}${match[2]}` : clean;
 }
 
-function normalizeFlightRow(row) {
+function encodeServiceKey(rawKey) {
+  const trimmed = String(rawKey || "").trim();
+  if (!trimmed) return "";
+  return /%[0-9A-Fa-f]{2}/.test(trimmed) ? trimmed : encodeURIComponent(trimmed);
+}
+
+function normalizeIcnRow(row) {
   const rawFlightNumber = String(
     row.flightId ?? row.AIR_FLN ?? row.fnumber ?? ""
   )
@@ -21,27 +27,16 @@ function normalizeFlightRow(row) {
     .toUpperCase();
 
   const fnumber = normalizeFlightCode(rawFlightNumber);
-
-  const city = String(
-    row.airportCode ?? row.CITY ?? row.city ?? ""
-  )
+  const city = String(row.airportCode ?? row.CITY ?? row.city ?? "")
     .trim()
     .toUpperCase();
-
-  const stime = String(
-    row.scheduleDateTime ?? row.STD ?? row.stime ?? ""
+  const stime = String(row.scheduleDateTime ?? row.STD ?? row.stime ?? "").trim();
+  const etime = String(row.estimatedDateTime ?? row.ETD ?? row.etime ?? "").trim();
+  const actualTakeoffTime = String(
+    row.actualDateTime ?? row.ATD ?? row.actualTakeoffTime ?? ""
   ).trim();
-
-  const etime = String(
-    row.estimatedDateTime ?? row.ETD ?? row.etime ?? ""
-  ).trim();
-
   const gate = String(row.gatenumber ?? row.gate ?? row.GATE ?? "").trim();
-
-  const stattxt = String(
-    row.remark ?? row.RMK_KOR ?? row.RMK_ENG ?? ""
-  ).trim();
-
+  const stattxt = String(row.remark ?? row.RMK_KOR ?? row.RMK_ENG ?? "").trim();
   const flightDate = String(
     row.scheduleDate ??
       row.FLIGHT_DATE ??
@@ -61,6 +56,7 @@ function normalizeFlightRow(row) {
     flightDate,
     stime,
     etime,
+    actualTakeoffTime,
     gate,
     stattxt,
     isCancelled: /결항|취소|cancel/i.test(stattxt)
@@ -70,10 +66,7 @@ function normalizeFlightRow(row) {
 function buildIcnApiUrl(serviceKey, targetDate, targetCity, targetFlightNumber) {
   const baseUrl =
     "https://apis.data.go.kr/B551177/StatusOfPassengerFlightsDeOdp/getPassengerDeparturesDeOdp";
-
-  const encodedKey = /%[0-9A-Fa-f]{2}/.test(serviceKey)
-    ? serviceKey
-    : encodeURIComponent(serviceKey);
+  const encodedKey = encodeServiceKey(serviceKey);
 
   const params = new URLSearchParams({
     type: "json",
@@ -85,32 +78,22 @@ function buildIcnApiUrl(serviceKey, targetDate, targetCity, targetFlightNumber) 
     lang: "K"
   });
 
-  if (targetDate) {
-    params.set("searchday", targetDate);
-  }
-  if (targetCity) {
-    params.set("airport_code", targetCity);
-  }
-  if (targetFlightNumber) {
-    params.set("flight_id", targetFlightNumber);
-  }
+  if (targetDate) params.set("searchday", targetDate);
+  if (targetCity) params.set("airport_code", targetCity);
+  if (targetFlightNumber) params.set("flight_id", targetFlightNumber);
 
   return `${baseUrl}?serviceKey=${encodedKey}&${params.toString()}`;
 }
 
 export default async function handler(req, res) {
-  const {
-    city = "CRK",
-    flightNumber = "",
-    date = ""
-  } = req.query || {};
+  const { city = "CRK", flightNumber = "", date = "" } = req.query || {};
 
   const serviceKey = String(process.env.ICN_API_KEY || "").trim();
   if (!serviceKey) {
     return res.status(500).json({ error: "ICN_API_KEY 환경변수가 설정되지 않았습니다." });
   }
 
-  const targetDate = String(date || "").replace(/\D/g, "") || getKstTodayYmd();
+  const targetDate = String(date || "").replace(/\D/g, "") || getKstBusinessDateYmd();
   const targetCity = String(city || "CRK").trim().toUpperCase();
   const targetFlightNumber = String(flightNumber || "").replace(/\s+/g, "").trim().toUpperCase();
 
@@ -152,7 +135,7 @@ export default async function handler(req, res) {
 
     const normalizedTargetFlight = normalizeFlightCode(targetFlightNumber);
     const flights = rows
-      .map(normalizeFlightRow)
+      .map(normalizeIcnRow)
       .filter((f) => {
         if (targetDate && f.flightDate && f.flightDate !== targetDate) return false;
         if (targetCity && f.city && f.city !== targetCity) return false;
