@@ -16,14 +16,13 @@ function getEffectiveKacDate(requestedDate = "", now = new Date()) {
   return `${yyyy}${mm}${dd}`;
 }
 
-function normalizeServiceKey(rawKey) {
+function buildServiceKeyParam(rawKey) {
   const trimmed = String(rawKey || "").trim();
   if (!trimmed) return "";
-  try {
-    return encodeURIComponent(decodeURIComponent(trimmed));
-  } catch {
-    return encodeURIComponent(trimmed);
+  if (/%[0-9A-Fa-f]{2}/.test(trimmed)) {
+    return trimmed;
   }
+  return encodeURIComponent(trimmed);
 }
 
 export default async function handler(req, res) {
@@ -44,8 +43,8 @@ export default async function handler(req, res) {
       debug = "",
     } = req.query;
 
-    const encodedKey = normalizeServiceKey(process.env.KAC_API_KEY);
-    if (!encodedKey) {
+    const keyParam = buildServiceKeyParam(process.env.KAC_API_KEY);
+    if (!keyParam) {
       return res.status(500).json({ error: "Missing KAC_API_KEY", flights: [] });
     }
 
@@ -83,8 +82,12 @@ export default async function handler(req, res) {
       qs.set("schEdTime", String(schEdTime).replace(/\D/g, "").slice(0, 4));
     }
 
-    const endpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=${encodedKey}&${qs.toString()}`;
+    const queryStr = qs.toString();
+    const endpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=${keyParam}&${queryStr}`;
+    const maskedEndpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=MASKED&${queryStr}`;
+
     const upstream = await fetch(endpoint);
+    const upstreamStatus = upstream.status;
     const bodyText = await upstream.text();
 
     let raw = null;
@@ -96,11 +99,18 @@ export default async function handler(req, res) {
         searchDate,
         totalCount: 0,
         flights: [],
-        ...(debug === "1" ? { rawPreview: bodyText.slice(0, 500) } : {}),
+        ...(debug === "1"
+          ? {
+              maskedEndpoint,
+              upstreamStatus,
+              rawPreview: bodyText.slice(0, 500),
+            }
+          : {}),
       });
     }
 
-    const header = raw?.response?.header || {};
+    const cmmMsgHeader = raw?.OpenAPI_ServiceResponse?.cmmMsgHeader || null;
+    const header = raw?.response?.header || cmmMsgHeader || {};
     const body = raw?.response?.body || {};
     const rawItems = body?.items?.item;
     const list = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
@@ -158,18 +168,10 @@ export default async function handler(req, res) {
       flights,
       ...(debug === "1"
         ? {
-            rawKeys: raw && typeof raw === "object" ? Object.keys(raw) : [],
-            rawSample: raw,
+            maskedEndpoint,
+            upstreamStatus,
+            cmmMsgHeader,
             upstreamHeader: header,
             upstreamTotalCount: body?.totalCount ?? null,
             sampleItem: list[0] || null,
           }
-        : {}),
-    });
-  } catch (err) {
-    return res.status(500).json({
-      error: err?.message || "KAC request error",
-      flights: [],
-    });
-  }
-}
