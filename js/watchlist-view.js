@@ -207,6 +207,34 @@ function resolveRegionGroup(originCode, meta) {
   return "OTHER";
 }
 
+function formatDestinationLabel(rawArrivedKor, destCode, fallbackMetaDest) {
+  const code = String(destCode || "CRK").trim().toUpperCase();
+  const cleanedRaw = String(rawArrivedKor || "")
+    .replace(/\([A-Z0-9]{3}\)/gi, "")
+    .trim();
+
+  const parts = cleanedRaw
+    ? cleanedRaw.split("/").map((s) => s.trim()).filter(Boolean)
+    : [];
+  const uniqueParts = [...new Set(parts)];
+
+  if (uniqueParts.length > 0) {
+    return `${uniqueParts.join(" / ")} (${code})`;
+  }
+
+  if (fallbackMetaDest) {
+    const cleanedMeta = String(fallbackMetaDest)
+      .replace(/\s*\([A-Z0-9]{3}\)\s*/gi, "")
+      .trim();
+    const metaParts = [...new Set(cleanedMeta.split("/").map((s) => s.trim()).filter(Boolean))];
+    if (metaParts.length > 0) {
+      return `${metaParts.join(" / ")} (${code})`;
+    }
+  }
+
+  return code;
+}
+
 function getStatusText(flightObj) {
   return String(
     flightObj?.stattxt || flightObj?.remark || flightObj?.statusText || ""
@@ -457,9 +485,11 @@ function mapRawFlightsToViewItems(flights) {
         ? `${matched.boardingKor} (${originCode})`
         : (meta.origin || originCode),
       destCode,
-      destination: matched.arrivedKor
-        ? `${matched.arrivedKor} (${destCode})`
-        : (meta.destination || destCode),
+      destination: formatDestinationLabel(
+        matched.arrivedKor,
+        destCode,
+        meta.destination
+      ),
       takeoffTime: scheduled,
       revisedTakeoffTime: revised,
       actualTakeoffTime: actual,
