@@ -25,18 +25,27 @@ function buildServiceKeyParam(rawKey) {
   return encodeURIComponent(trimmed);
 }
 
+function cleanTime4(val) {
+  if (val === null || val === undefined) return "";
+  const digits = String(val).replace(/\D/g, "");
+  if (!digits) return "";
+  return digits.slice(-4).padStart(4, "0");
+}
+
 module.exports = async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
+  res.setHeader("Cache-Control", "public, s-maxage=55, stale-while-revalidate=30");
 
   try {
     const query = req.query || {};
     const {
       date = "",
+      dest = "",
       airport = "",
-      ioFilter = "ALL",
-      lineType = "",
-      schStTime = "",
-      schEdTime = "",
+      flights: flightFilter = "",
+      ioFilter = "O",
+      lineType = "I",
+      schStTime = "0000",
+      schEdTime = "2359",
       numOfRows = "500",
       pageNo = "1",
       type = "json",
@@ -51,13 +60,19 @@ module.exports = async function handler(req, res) {
 
     const searchDate = getEffectiveKacDate(date);
     const originAirport = String(airport || "").trim().toUpperCase();
-    const desiredIo = String(ioFilter || "").trim().toUpperCase();
-    const desiredLineType = String(lineType || "").trim().toUpperCase();
+    const targetCity = String(dest || "").trim().toUpperCase();
+    const desiredIo = String(ioFilter || "O").trim().toUpperCase();
+    const desiredLineType = String(lineType || "I").trim().toUpperCase();
+    const watchFlights = new Set(
+      String(flightFilter || "")
+        .split(",")
+        .map((s) => s.trim().toUpperCase())
+        .filter(Boolean)
+    );
 
     const qs = new URLSearchParams();
 
     if (rawParams === "1") {
-      // 브라우저에서 보낸 쿼리만 그대로 전달 (불필요한 파라미터 자동 추가 안 함)
       if (query.schLineType) qs.set("schLineType", String(query.schLineType));
       if (query.schIOType) qs.set("schIOType", String(query.schIOType));
       if (query.schAirCode) qs.set("schAirCode", String(query.schAirCode));
@@ -67,14 +82,14 @@ module.exports = async function handler(req, res) {
       if (query.pageNo) qs.set("pageNo", String(query.pageNo));
       if (query.type) qs.set("type", String(query.type));
     } else {
-      if (type) qs.set("type", String(type));
-      if (numOfRows) qs.set("numOfRows", String(numOfRows));
-      if (pageNo) qs.set("pageNo", String(pageNo));
+      qs.set("type", String(type || "json"));
+      qs.set("numOfRows", String(numOfRows || "500"));
+      qs.set("pageNo", String(pageNo || "1"));
       if (originAirport) qs.set("schAirCode", originAirport);
       if (desiredIo && desiredIo !== "ALL") qs.set("schIOType", desiredIo);
       if (desiredLineType && desiredLineType !== "ALL") qs.set("schLineType", desiredLineType);
-      if (schStTime) qs.set("schStTime", String(schStTime).replace(/\D/g, "").slice(0, 4));
-      if (schEdTime) qs.set("schEdTime", String(schEdTime).replace(/\D/g, "").slice(0, 4));
+      if (schStTime) qs.set("schStTime", cleanTime4(schStTime));
+      if (schEdTime) qs.set("schEdTime", cleanTime4(schEdTime));
     }
 
     const queryStr = qs.toString();
@@ -86,18 +101,101 @@ module.exports = async function handler(req, res) {
     const upstreamStatus = upstream.status;
     const bodyText = await upstream.text();
 
+    let raw = null;
+    try {
+      raw = JSON.parse(bodyText);
+    } catch {
+      return res.status(502).json({
+        error: "KAC non-JSON response",
+        searchDate,
+        totalCount: 0,
+        flights: [],
+        ...(debug === "1"
+          ? { maskedEndpoint, upstreamStatus, bodyPreview: bodyText.slice(0, 1000) }
+          : {}),
+      });
+    }
+
+    const cmmMsgHeader = raw?.OpenAPI_ServiceResponse?.cmmMsgHeader || null;
+    if (cmmMsgHeader) {
+      return res.status(502).json({
+        error: cmmMsgHeader.errMsg || "KAC gateway error",
+        detail: cmmMsgHeader.returnAuthMsg || "",
+        code: cmmMsgHeader.returnReasonCode || "",
+        searchDate,
+        totalCount: 0,
+        flights: [],
+        ...(debug === "1" ? { maskedEndpoint, upstreamStatus, cmmMsgHeader } : {}),
+      });
+    }
+
+    const header = raw?.response?.header || {};
+    const body = raw?.response?.body || {};
+    const rawItems = body?.items?.item;
+    const list = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
+
+    const flights = list
+      .filter((it) => {
+        const flightNumber = String(it.airFln || "").trim().toUpperCase();
+        const depAirport = String(it.airport || "").trim().toUpperCase();
+        const otherCity = String(it.city || "").trim().toUpperCase();
+        const io = String(it.io || "").trim().toUpperCase();
+
+        const matchesFlight = watchFlights.size === 0 || watchFlights.has(flightNumber);
+        const matchesAirport = !originAirport || depAirport === originAirport;
+        const matchesCity = !targetCity || otherCity === targetCity;
+        const matchesIo = !desiredIo || desiredIo === "ALL" || io === desiredIo;
+
+        return matchesFlight && matchesAirport && matchesCity && matchesIo;
+      })
+      .map((it) => {
+        const scheduledTime = cleanTime4(it.std);
+        const estimatedTime = cleanTime4(it.etd);
+        const remarkKor = String(it.rmkKor || "").trim();
+        const remarkEng = String(it.rmkEng || "").trim().toUpperCase();
+        const io = String(it.io || "").trim().toUpperCase();
+        const isDeparted =
+          remarkKor.includes("출발") ||
+          remarkEng.includes("DEPARTED");
+        const actualTakeoffTime = isDeparted ? estimatedTime || scheduledTime : "";
+
+        return {
+          flightNumber: String(it.airFln || "").trim().toUpperCase(),
+          flightDate: searchDate,
+          airline: String(it.airlineKorean || "").trim(),
+          airlineEng: String(it.airlineEnglish || "").trim(),
+          origin: String(it.airport || "").trim().toUpperCase(),
+          boardingKor: String(it.boardingKor || "").trim(),
+          city: String(it.city || "").trim().toUpperCase(),
+          arrivedKor: String(it.arrivedKor || "").trim(),
+          io,
+          line: String(it.line || "").trim(),
+          gate: it.gate !== null && it.gate !== undefined ? String(it.gate).trim() : "",
+          scheduledTime,
+          estimatedTime,
+          actualTakeoffTime,
+          isDeparted,
+          remark: remarkKor,
+          remarkEng,
+        };
+      });
+
     return res.status(200).json({
       searchDate,
-      upstreamStatus,
-      maskedEndpoint,
-      bodyPreview: bodyText.slice(0, 1200),
-      debug: debug === "1",
-      flights: [],
+      totalCount: Number(body?.totalCount ?? list.length),
+      flights,
+      ...(debug === "1"
+        ? {
+            maskedEndpoint,
+            upstreamStatus,
+            upstreamHeader: header,
+            sampleItem: list[0] || null,
+          }
+        : {}),
     });
   } catch (err) {
     return res.status(500).json({
       error: err && err.message ? err.message : String(err),
-      stack: err && err.stack ? err.stack.split("\n").slice(0, 4) : [],
       flights: [],
     });
   }
