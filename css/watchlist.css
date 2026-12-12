@@ -53,3 +53,18 @@
   transform: translate(-50%, -50%);
   font-size: 15px;
 }
+
+.flight-table,
+table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+th,
+td {
+  padding: 8px 10px;
+  white-space: nowrap;
+  text-align: left;
+  vertical-align: middle;
+}
