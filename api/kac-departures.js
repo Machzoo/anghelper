@@ -22,11 +22,10 @@ export default async function handler(req, res) {
     if (date) params.set("searchday", String(date));
     if (origin) params.set("airport_code", origin);
 
-    const keyParam = rawKey.includes("%") ? rawKey : encodeURIComponent(rawKey);
     const baseUrl = "https://apis.data.go.kr/B551178/flight-status";
     const endpoints = [
-      `${baseUrl}?serviceKey=${keyParam}&${params.toString()}`,
-      `${baseUrl}/arrival?serviceKey=${keyParam}&${params.toString()}`,
+      `${baseUrl}?serviceKey=${rawKey}&${params.toString()}`,
+      `${baseUrl}/arrival?serviceKey=${rawKey}&${params.toString()}`,
     ];
 
     let raw = null;
@@ -48,7 +47,7 @@ export default async function handler(req, res) {
           break;
         }
       } catch {
-        // JSON이 아니면 다음 후보 시도
+        // JSON 파싱 실패 시 다음 엔드포인트 시도
       }
     }
 
