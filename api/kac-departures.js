@@ -39,6 +39,8 @@ module.exports = async function handler(req, res) {
       schEdTime = "",
       numOfRows = "500",
       pageNo = "1",
+      type = "json",
+      rawParams = "",
       debug = "",
     } = query;
 
@@ -52,21 +54,33 @@ module.exports = async function handler(req, res) {
     const desiredIo = String(ioFilter || "").trim().toUpperCase();
     const desiredLineType = String(lineType || "").trim().toUpperCase();
 
-    const qs = new URLSearchParams({
-      type: "json",
-      numOfRows: String(numOfRows || "500"),
-      pageNo: String(pageNo || "1"),
-    });
+    const qs = new URLSearchParams();
 
-    if (originAirport) qs.set("schAirCode", originAirport);
-    if (desiredIo && desiredIo !== "ALL") qs.set("schIOType", desiredIo);
-    if (desiredLineType && desiredLineType !== "ALL") qs.set("schLineType", desiredLineType);
-    if (schStTime) qs.set("schStTime", String(schStTime).replace(/\D/g, "").slice(0, 4));
-    if (schEdTime) qs.set("schEdTime", String(schEdTime).replace(/\D/g, "").slice(0, 4));
+    if (rawParams === "1") {
+      // 브라우저에서 보낸 쿼리만 그대로 전달 (불필요한 파라미터 자동 추가 안 함)
+      if (query.schLineType) qs.set("schLineType", String(query.schLineType));
+      if (query.schIOType) qs.set("schIOType", String(query.schIOType));
+      if (query.schAirCode) qs.set("schAirCode", String(query.schAirCode));
+      if (query.schStTime) qs.set("schStTime", String(query.schStTime));
+      if (query.schEdTime) qs.set("schEdTime", String(query.schEdTime));
+      if (query.numOfRows) qs.set("numOfRows", String(query.numOfRows));
+      if (query.pageNo) qs.set("pageNo", String(query.pageNo));
+      if (query.type) qs.set("type", String(query.type));
+    } else {
+      if (type) qs.set("type", String(type));
+      if (numOfRows) qs.set("numOfRows", String(numOfRows));
+      if (pageNo) qs.set("pageNo", String(pageNo));
+      if (originAirport) qs.set("schAirCode", originAirport);
+      if (desiredIo && desiredIo !== "ALL") qs.set("schIOType", desiredIo);
+      if (desiredLineType && desiredLineType !== "ALL") qs.set("schLineType", desiredLineType);
+      if (schStTime) qs.set("schStTime", String(schStTime).replace(/\D/g, "").slice(0, 4));
+      if (schEdTime) qs.set("schEdTime", String(schEdTime).replace(/\D/g, "").slice(0, 4));
+    }
 
     const queryStr = qs.toString();
-    const endpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=${keyParam}&${queryStr}`;
-    const maskedEndpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=MASKED&${queryStr}`;
+    const joiner = queryStr ? `&${queryStr}` : "";
+    const endpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=${keyParam}${joiner}`;
+    const maskedEndpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=MASKED${joiner}`;
 
     const upstream = await fetch(endpoint);
     const upstreamStatus = upstream.status;
@@ -76,7 +90,7 @@ module.exports = async function handler(req, res) {
       searchDate,
       upstreamStatus,
       maskedEndpoint,
-      bodyPreview: bodyText.slice(0, 1000),
+      bodyPreview: bodyText.slice(0, 1200),
       debug: debug === "1",
       flights: [],
     });
