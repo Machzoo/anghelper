@@ -6,10 +6,10 @@ function getKstTodayYmd() {
   return `${y}${m}${d}`;
 }
 
-async function fetchKacByAirport({ serviceKey, airportCode, arrAirport, targetDate }) {
+async function fetchKacPage({ serviceKey, airportCode, arrAirport, targetDate, pageNo }) {
   const url = new URL("https://apis.data.go.kr/B551178/flight-status/detail");
   url.searchParams.set("serviceKey", serviceKey);
-  url.searchParams.set("pageNo", "1");
+  url.searchParams.set("pageNo", String(pageNo));
   url.searchParams.set("numOfRows", "100");
   url.searchParams.set("type", "json");
   url.searchParams.set("schDate", targetDate);
@@ -43,12 +43,30 @@ async function fetchKacByAirport({ serviceKey, airportCode, arrAirport, targetDa
     throw new Error(`KAC API 오류 (${airportCode} / ${resultCode}): ${resultMsg}`);
   }
 
-  const rawItems =
-    data?.response?.body?.items?.item ||
-    data?.body?.items?.item ||
-    data?.items ||
-    [];
-  return Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
+  const body = data?.response?.body ?? data?.body ?? {};
+  const totalCount = Number(body?.totalCount ?? 0);
+  const rawItems = body?.items?.item ?? data?.items ?? [];
+  const rows = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
+
+  return { rows, totalCount };
+}
+
+async function fetchKacByAirport({ serviceKey, airportCode, arrAirport, targetDate, maxPages = 10 }) {
+  const all = [];
+  for (let pageNo = 1; pageNo <= maxPages; pageNo += 1) {
+    const { rows, totalCount } = await fetchKacPage({
+      serviceKey,
+      airportCode,
+      arrAirport,
+      targetDate,
+      pageNo
+    });
+    if (rows.length === 0) break;
+    all.push(...rows);
+    if (rows.length < 100) break;
+    if (totalCount > 0 && all.length >= totalCount) break;
+  }
+  return all;
 }
 
 export default async function handler(req, res) {
@@ -65,6 +83,7 @@ export default async function handler(req, res) {
   }
 
   const targetDate = String(date || "").replace(/\D/g, "") || getKstTodayYmd();
+  const targetArrAirport = String(arrAirport || "").trim().toUpperCase();
 
   const allowedAirports = airport
     ? String(airport)
@@ -84,8 +103,9 @@ export default async function handler(req, res) {
         fetchKacByAirport({
           serviceKey,
           airportCode: code,
-          arrAirport: arrAirport ? String(arrAirport).toUpperCase() : "",
-          targetDate
+          arrAirport: targetArrAirport,
+          targetDate,
+          maxPages: 10
         })
       )
     );
@@ -118,12 +138,14 @@ export default async function handler(req, res) {
         if (targetIo !== "ALL" && f.io !== targetIo) return false;
         if (!allowedAirports.includes(f.airport)) return false;
         if (f.flightDate !== targetDate) return false;
+        if (targetArrAirport && f.city !== targetArrAirport) return false;
         return true;
       });
 
     return res.status(200).json({
       date: targetDate,
       airports: allowedAirports,
+      fetchedRawCount: mergedRaw.length,
       flights
     });
   } catch (err) {
