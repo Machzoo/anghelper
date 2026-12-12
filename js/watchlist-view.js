@@ -1,32 +1,92 @@
-import {
-  fetchConsolidatedFlights,
-  readCachedFlights,
-  checkAdsbLandingSignal,
-  getKstDateString
-} from "./watchlist.js";
-import {
-  AIRLINE_MARKS,
-  CODESHARE_GROUPS,
-  TARGET_FLIGHT_META,
-  TARGET_CODES,
-  POLL_MS
-} from "./watchlist-config.js";
+const DEFAULT_WATCHLIST = [
+  "7C2187",
+  "7C2107",
+  "LJ45",
+  "KE5655",
+  "OZ707",
+  "RF521",
+  "LJ641"
+];
 
-let isRefreshing = false;
-let isPollingAdsb = false;
-let activeFlights = [];
+const TARGET_CODES = [...DEFAULT_WATCHLIST];
 
-const adsbLandedByFlight = new Map();
-const lastAdsbPollAtByFlight = new Map();
+const TARGET_FLIGHT_META = {
+  "7C2187": {
+    airline: "제주항공",
+    logoKey: "jeju",
+    originCode: "ICN",
+    origin: "인천 (ICN)",
+    destCode: "CRK",
+    destination: "클라크필드 (CRK)",
+    defaultScheduled: ""
+  },
+  "7C2107": {
+    airline: "제주항공",
+    logoKey: "jeju",
+    originCode: "ICN",
+    origin: "인천 (ICN)",
+    destCode: "CRK",
+    destination: "클라크필드 (CRK)",
+    defaultScheduled: "21:40"
+  },
+  LJ45: {
+    airline: "진에어",
+    logoKey: "jin",
+    originCode: "ICN",
+    origin: "인천 (ICN)",
+    destCode: "CRK",
+    destination: "클라크필드 (CRK)",
+    defaultScheduled: "21:35"
+  },
+  KE5655: {
+    airline: "대한항공",
+    logoKey: "kal",
+    originCode: "ICN",
+    origin: "인천 (ICN)",
+    destCode: "CRK",
+    destination: "클라크필드 (CRK)",
+    defaultScheduled: ""
+  },
+  OZ707: {
+    airline: "아시아나항공",
+    logoKey: "asiana",
+    originCode: "ICN",
+    origin: "인천 (ICN)",
+    destCode: "CRK",
+    destination: "클라크필드 (CRK)",
+    defaultScheduled: "22:05"
+  },
+  RF521: {
+    airline: "에어로케이",
+    logoKey: "aerok",
+    originCode: "CJJ",
+    origin: "청주 (CJJ)",
+    destCode: "CRK",
+    destination: "클라크필드 (CRK)",
+    defaultScheduled: "22:00"
+  },
+  LJ641: {
+    airline: "진에어",
+    logoKey: "jin",
+    originCode: "PUS",
+    origin: "부산/김해 (PUS)",
+    destCode: "CRK",
+    destination: "클라크필드 (CRK)",
+    defaultScheduled: "22:05"
+  }
+};
 
-const tbody = document.getElementById("watchlistBody");
-const refreshBtn = document.getElementById("refreshFlightsBtn");
-const refreshStatusText = document.getElementById("refreshStatusText");
+const CODESHARE_GROUPS = [
+  ["LJ45", "KE5763"],
+  ["OZ707", "KE5655"],
+  ["LJ641", "KE5765"]
+];
 
-const REGION_ORDER = {
+const REGION_PRIORITY = {
   ICN: 1,
   PUS: 2,
-  CJJ: 3
+  CJJ: 3,
+  OTHER: 9
 };
 
 const FLIGHT_DURATION_MINUTES = 220;
@@ -43,6 +103,13 @@ const AIRPORT_POINTS = {
   CRK: { x: 256, y: 56, label: "CRK" }
 };
 
+let activeFlights = [];
+let isRefreshing = false;
+let isPollingAdsb = false;
+let adsbTimerId = null;
+const adsbLandedByFlight = new Map();
+const adsbLastPollMsByFlight = new Map();
+
 function normalizeCode(code) {
   return String(code || "").replace(/\s+/g, "").trim().toUpperCase();
 }
@@ -53,54 +120,26 @@ function canonicalFlightCode(code) {
   return match ? `${match[1]}${match[2]}` : clean;
 }
 
-function detectLogoKey(airlineName, code) {
-  const text = `${airlineName || ""} ${code || ""}`.toLowerCase();
-  if (text.includes("제주") || text.includes("7c") || text.includes("jja")) return "jejuair";
-  if (text.includes("진에어") || text.includes("lj") || text.includes("jna")) return "jinair";
-  if (text.includes("대한") || text.includes("ke") || text.includes("kal")) return "koreanair";
-  if (text.includes("아시아나") || text.includes("oz") || text.includes("aar")) return "asiana";
-  if (text.includes("에어로케이") || text.includes("rf") || text.includes("eok")) return "aerok";
-  return "";
-}
-
 function formatTimeHhMm(raw) {
-  if (raw === null || raw === undefined) return "";
-  if (typeof raw === "number" && Number.isFinite(raw)) {
-    const ms = raw < 1e12 ? raw * 1000 : raw;
-    return new Date(ms).toLocaleTimeString("ko-KR", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false
-    });
-  }
-
+  if (!raw) return "";
   const str = String(raw).trim();
-  if (!str) return "";
-
   const colonMatch = /(\d{1,2}):(\d{2})/.exec(str);
   if (colonMatch) {
-    return `${colonMatch[1].padStart(2, "0")}:${colonMatch[2]}`;
+    const hh = Number(colonMatch[1]);
+    const mm = Number(colonMatch[2]);
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+    }
   }
-
   const digits = str.replace(/\D/g, "");
   if (digits.length >= 4) {
     const tail = digits.slice(-4);
     const hh = Number(tail.slice(0, 2));
     const mm = Number(tail.slice(2, 4));
     if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-      return `${tail.slice(0, 2)}:${tail.slice(2, 4)}`;
+      return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
     }
   }
-
-  const parsed = Date.parse(str);
-  if (Number.isFinite(parsed)) {
-    return new Date(parsed).toLocaleTimeString("ko-KR", {
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false
-    });
-  }
-
   return "";
 }
 
@@ -121,6 +160,16 @@ function formatMinutesToHhMm(totalMinutes) {
   const hh = String(Math.floor(wrapped / 60)).padStart(2, "0");
   const mm = String(wrapped % 60).padStart(2, "0");
   return `${hh}:${mm}`;
+}
+
+function formatClockWithSeconds(ms) {
+  const d = new Date(ms);
+  return d.toLocaleTimeString("ko-KR", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true
+  });
 }
 
 function elapsedMinutesFrom(baseMins, nowMins) {
@@ -144,6 +193,69 @@ function minutesUntilScheduled(scheduledHhMm, now = new Date()) {
 function getFlightKey(item) {
   const primary = Array.isArray(item.codes) && item.codes.length > 0 ? item.codes[0] : item.code;
   return canonicalFlightCode(primary);
+}
+
+function resolveRegionGroup(originCode, meta) {
+  const code = String(originCode || "").trim().toUpperCase();
+  if (code === "ICN" || code === "PUS" || code === "CJJ") {
+    return code;
+  }
+  const metaGroup = String(meta?.regionGroup || meta?.originCode || "").trim().toUpperCase();
+  if (metaGroup === "ICN" || metaGroup === "PUS" || metaGroup === "CJJ") {
+    return metaGroup;
+  }
+  return "OTHER";
+}
+
+function getStatusText(flightObj) {
+  return String(
+    flightObj?.stattxt || flightObj?.remark || flightObj?.statusText || ""
+  ).trim();
+}
+
+function extractActualTakeoffTime(flightObj) {
+  if (!flightObj || typeof flightObj !== "object") return "";
+  const directCandidate =
+    flightObj.actualTakeoffTime ??
+    flightObj.atd ??
+    flightObj.actualTime ??
+    flightObj.realTime ??
+    flightObj.takeoffTimeActual ??
+    "";
+  const formattedDirect = formatTimeHhMm(directCandidate);
+  if (formattedDirect) return formattedDirect;
+
+  const statusText = getStatusText(flightObj);
+  if (/출발|이륙|DEPART/i.test(statusText)) {
+    return formatTimeHhMm(
+      flightObj.estimatedDateTime || flightObj.etime || flightObj.rtime || ""
+    );
+  }
+  return "";
+}
+
+function extractRevisedTakeoffTime(flightObj, actualTakeoff) {
+  if (!flightObj || typeof flightObj !== "object") return "";
+  const rawRevised =
+    flightObj.revisedTakeoffTime ??
+    flightObj.estimatedDateTime ??
+    flightObj.etime ??
+    flightObj.rtime ??
+    "";
+  const formatted = formatTimeHhMm(rawRevised);
+  if (!formatted) return "";
+  if (actualTakeoff && formatted === actualTakeoff) return "";
+  return formatted;
+}
+
+function detectLogoKey(airline, code) {
+  const text = `${airline || ""} ${code || ""}`.toUpperCase();
+  if (text.includes("7C") || text.includes("제주")) return "jeju";
+  if (text.includes("LJ") || text.includes("진에어")) return "jin";
+  if (text.includes("KE") || text.includes("대한")) return "kal";
+  if (text.includes("OZ") || text.includes("아시아나")) return "asiana";
+  if (text.includes("RF") || text.includes("에어로케이")) return "aerok";
+  return "default";
 }
 
 function computeFlightStageState(item, now = new Date()) {
@@ -232,143 +344,62 @@ function computeFlightStageState(item, now = new Date()) {
   };
 }
 
-function resolveRegionGroup(originCode, meta) {
-  const code = String(originCode || "").trim().toUpperCase();
-  if (code === "ICN" || code === "PUS" || code === "CJJ") {
-    return code;
-  }
-  const metaGroup = String(meta?.regionGroup || meta?.originCode || "").trim().toUpperCase();
-  if (metaGroup === "ICN" || metaGroup === "PUS" || metaGroup === "CJJ") {
-    return metaGroup;
-  }
-  return "OTHER";
-}
-
-function getStatusText(flightObj) {
-  return String(
-    flightObj?.stattxt || flightObj?.remark || flightObj?.statusText || ""
-  ).trim();
-}
-
-function extractActualTakeoffTime(flightObj) {
-  if (!flightObj || typeof flightObj !== "object") return "";
-  const directCandidate =
-    flightObj.actualTakeoffTime ??
-    flightObj.atd ??
-    flightObj.actualTime ??
-    flightObj.realTime ??
-    flightObj.takeoffTimeActual ??
-    "";
-  const formattedDirect = formatTimeHhMm(directCandidate);
-  if (formattedDirect) return formattedDirect;
-
-  const statusText = getStatusText(flightObj);
-  if (/출발|이륙|DEPART/i.test(statusText)) {
-    return formatTimeHhMm(
-      flightObj.estimatedDateTime || flightObj.etime || flightObj.rtime || ""
-    );
-  }
-  return "";
-}
-
-function extractRevisedTakeoffTime(flightObj, actualTakeoff) {
-  if (!flightObj || typeof flightObj !== "object") return "";
-  const rawRevised =
-    flightObj.revisedTakeoffTime ??
-    flightObj.estimatedDateTime ??
-    flightObj.etime ??
-    flightObj.rtime ??
-    "";
-  const formatted = formatTimeHhMm(rawRevised);
-  if (!formatted) return "";
-  if (actualTakeoff && formatted === actualTakeoff) return "";
-  return formatted;
-}
-
 function groupCodeshareRows(items) {
-  const consumedCanonicals = new Set();
-  const grouped = [];
+  const byCanon = new Map();
+  for (const item of items) {
+    byCanon.set(canonicalFlightCode(item.code), item);
+  }
+
+  const consumed = new Set();
+  const result = [];
+
+  for (const group of CODESHARE_GROUPS) {
+    const members = group
+      .map((c) => byCanon.get(canonicalFlightCode(c)))
+      .filter(Boolean);
+    if (members.length === 0) continue;
+
+    for (const m of members) {
+      consumed.add(canonicalFlightCode(m.code));
+    }
+
+    const base = members[0];
+    const codes = members.map((m) => m.code);
+    const airlines = members.map((m) => m.airline).filter(Boolean);
+    const logoKeys = members.map((m) => m.logoKey).filter(Boolean);
+
+    result.push({
+      ...base,
+      code: codes[0],
+      codes,
+      airlines,
+      logoKeys,
+      takeoffTime: members.map((m) => m.takeoffTime).find(Boolean) || "",
+      revisedTakeoffTime: members.map((m) => m.revisedTakeoffTime).find(Boolean) || "",
+      actualTakeoffTime: members.map((m) => m.actualTakeoffTime).find(Boolean) || "",
+      statusText: members.map((m) => m.statusText).find(Boolean) || ""
+    });
+  }
 
   for (const item of items) {
     const canon = canonicalFlightCode(item.code);
-    if (consumedCanonicals.has(canon)) continue;
-
-    const matchingGroup = (CODESHARE_GROUPS || []).find((group) =>
-      group.some((memberCode) => canonicalFlightCode(memberCode) === canon)
-    );
-
-    if (!matchingGroup) {
-      consumedCanonicals.add(canon);
-      grouped.push({
-        ...item,
-        codes: [item.code],
-        airlines: [
-          {
-            code: item.code,
-            airline: item.airline,
-            logoKey: item.logoKey
-          }
-        ]
-      });
-      continue;
-    }
-
-    const groupCanonSet = new Set(matchingGroup.map(canonicalFlightCode));
-    const members = items.filter((candidate) =>
-      groupCanonSet.has(canonicalFlightCode(candidate.code))
-    );
-
-    members.sort((a, b) => {
-      const idxA = matchingGroup.findIndex(
-        (c) => canonicalFlightCode(c) === canonicalFlightCode(a.code)
-      );
-      const idxB = matchingGroup.findIndex(
-        (c) => canonicalFlightCode(c) === canonicalFlightCode(b.code)
-      );
-      return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
-    });
-
-    for (const m of members) {
-      consumedCanonicals.add(canonicalFlightCode(m.code));
-    }
-
-    const lead = members[0] || item;
-    const scheduled = members.find((m) => m.takeoffTime)?.takeoffTime || lead.takeoffTime || "";
-    const revised =
-      members.find((m) => m.revisedTakeoffTime)?.revisedTakeoffTime ||
-      lead.revisedTakeoffTime ||
-      "";
-    const actual =
-      members.find((m) => m.actualTakeoffTime)?.actualTakeoffTime ||
-      lead.actualTakeoffTime ||
-      "";
-    const statusText =
-      members.find((m) => m.statusText)?.statusText || lead.statusText || "";
-
-    grouped.push({
-      ...lead,
-      code: members.map((m) => m.code).join(" / "),
-      codes: members.map((m) => m.code),
-      airlines: members.map((m) => ({
-        code: m.code,
-        airline: m.airline,
-        logoKey: m.logoKey
-      })),
-      takeoffTime: scheduled,
-      revisedTakeoffTime: revised,
-      actualTakeoffTime: actual,
-      statusText
+    if (consumed.has(canon)) continue;
+    result.push({
+      ...item,
+      codes: [item.code],
+      airlines: item.airline ? [item.airline] : [],
+      logoKeys: item.logoKey ? [item.logoKey] : []
     });
   }
 
-  return grouped;
+  return result;
 }
 
 function sortFlightsForDisplay(items) {
   return [...items].sort((a, b) => {
-    const rankA = REGION_ORDER[a.regionGroup] ?? 99;
-    const rankB = REGION_ORDER[b.regionGroup] ?? 99;
-    if (rankA !== rankB) return rankA - rankB;
+    const priA = REGION_PRIORITY[a.regionGroup] ?? 9;
+    const priB = REGION_PRIORITY[b.regionGroup] ?? 9;
+    if (priA !== priB) return priA - priB;
 
     if (a.regionGroup === "ICN" && b.regionGroup === "ICN") {
       const timeDiff =
@@ -388,184 +419,10 @@ function sortFlightsForDisplay(items) {
   });
 }
 
-function renderTakeoffTimeHtml(item) {
-  const scheduled = formatTimeHhMm(item.takeoffTime);
-  const revised = formatTimeHhMm(item.revisedTakeoffTime);
-  const actual = formatTimeHhMm(item.actualTakeoffTime);
-
-  if (actual) {
-    const prevBase = revised && revised !== scheduled ? revised : scheduled;
-    const strikeHtml =
-      prevBase && prevBase !== actual
-        ? `<span class="time-scheduled-strike">${prevBase}</span>`
-        : "";
-    return `
-      <div class="takeoff-time-group">
-        ${strikeHtml}
-        <span class="time-actual-takeoff">이륙 ${actual}</span>
-      </div>
-    `;
-  }
-
-  if (revised && scheduled && revised !== scheduled) {
-    return `
-      <div class="takeoff-time-group">
-        <span class="time-scheduled-strike">${scheduled}</span>
-        <span class="time-estimated">${revised}</span>
-      </div>
-    `;
-  }
-
-  const displayTime = revised || scheduled || "-";
-  return `
-    <div class="takeoff-time-group">
-      <span class="time-estimated">${displayTime}</span>
-    </div>
-  `;
-}
-
-function renderShowMapHtml(item, stageState) {
-  const startPt = AIRPORT_POINTS[item.originCode] || AIRPORT_POINTS.ICN;
-  const endPt = AIRPORT_POINTS.CRK;
-  const t = Math.max(0, Math.min(1, stageState.progressPct / 100));
-
-  const ctrlX = (startPt.x + endPt.x) / 2;
-  const ctrlY = Math.min(startPt.y, endPt.y) - 18;
-  const oneMinusT = 1 - t;
-  const planeX =
-    oneMinusT * oneMinusT * startPt.x +
-    2 * oneMinusT * t * ctrlX +
-    t * t * endPt.x;
-  const planeY =
-    oneMinusT * oneMinusT * startPt.y +
-    2 * oneMinusT * t * ctrlY +
-    t * t * endPt.y;
-
-  const etaLabel = stageState.etaHhMm ? `도착예정 ${stageState.etaHhMm}` : "";
-
-  return `
-    <div class="showmap-box">
-      <div class="showmap-meta">
-        <span><strong>쇼맵</strong> · 진행률 ${stageState.progressPct}%</span>
-        <span>${etaLabel}</span>
-      </div>
-      <svg class="showmap-svg" viewBox="0 0 300 76" aria-label="경로 진행 쇼맵">
-        <path
-          d="M ${startPt.x} ${startPt.y} Q ${ctrlX} ${ctrlY} ${endPt.x} ${endPt.y}"
-          fill="none"
-          stroke="#cbd5e1"
-          stroke-width="2.5"
-          stroke-dasharray="4 3"
-        />
-        <circle cx="${startPt.x}" cy="${startPt.y}" r="4" fill="#0f172a" />
-        <text x="${startPt.x}" y="${startPt.y + 13}" text-anchor="middle" font-size="9" fill="#334155">${startPt.label}</text>
-        <circle cx="${endPt.x}" cy="${endPt.y}" r="4" fill="#0284c7" />
-        <text x="${endPt.x}" y="${endPt.y + 13}" text-anchor="middle" font-size="9" fill="#0369a1">${endPt.label}</text>
-        <g transform="translate(${planeX.toFixed(1)}, ${planeY.toFixed(1)})">
-          <circle r="6.5" fill="#0284c7" opacity="0.18" />
-          <circle r="4" fill="#0284c7" />
-        </g>
-      </svg>
-      <div class="showmap-disclaimer">
-        이륙시각 및 예상비행시간 기준 추정치로 실제 위치·착륙시점과 다를 수 있습니다.
-      </div>
-    </div>
-  `;
-}
-
-function renderStatusBadgeHtml(item, stageState) {
-  if (stageState.stage === "LANDED") {
-    const etaText = stageState.etaHhMm ? ` (${stageState.etaHhMm})` : "";
-    const srcText = stageState.source === "ADS-B" ? "ADS-B 착륙확인" : "시간추정 기준";
-    return `
-      <div class="stage-cell">
-        <span class="status-badge status-landed">착륙${etaText}</span>
-        <div class="showmap-disclaimer">${srcText} · 실제 착륙시점과 다를 수 있습니다.</div>
-      </div>
-    `;
-  }
-
-  if (stageState.stage === "SHOW_MAP") {
-    return renderShowMapHtml(item, stageState);
-  }
-
-  if (stageState.stage === "PRE_DEPARTURE") {
-    return `<span class="status-badge status-predeparture">이륙전</span>`;
-  }
-
-  return `<span class="status-badge status-blank">공백</span>`;
-}
-
-function renderAirlineCellHtml(item) {
-  const list = Array.isArray(item.airlines) && item.airlines.length > 0
-    ? item.airlines
-    : [{ code: item.code, airline: item.airline, logoKey: item.logoKey }];
-
-  const parts = list.map((entry) => {
-    const mark = AIRLINE_MARKS[entry.logoKey] || "";
-    return `
-      <span class="airline-banner">
-        ${mark}
-        <span>${entry.airline}</span>
-      </span>
-    `;
-  });
-
-  return `
-    <div style="display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;">
-      ${parts.join(`<span style="font-weight:800;color:#64748b;">/</span>`)}
-    </div>
-  `;
-}
-
-function renderTable() {
-  const fragment = document.createDocumentFragment();
-  let prevGroup = null;
-  const now = new Date();
-
-  if (!Array.isArray(activeFlights) || activeFlights.length === 0) {
-    const tr = document.createElement("tr");
-    tr.innerHTML = `<td colspan="4" class="empty-row">조회된 야간 출발 항공편이 없습니다.</td>`;
-    fragment.appendChild(tr);
-    tbody.innerHTML = "";
-    tbody.appendChild(fragment);
-    return;
-  }
-
-  activeFlights.forEach((item) => {
-    const isNewGroup = prevGroup !== null && prevGroup !== item.regionGroup;
-    prevGroup = item.regionGroup;
-    const stageState = computeFlightStageState(item, now);
-
-    const tr = document.createElement("tr");
-    if (isNewGroup) tr.classList.add("group-start");
-
-    tr.innerHTML = `
-      <td rowspan="2">
-        <div class="flight-code">${item.code}</div>
-        ${renderTakeoffTimeHtml(item)}
-      </td>
-      <td colspan="2">${renderAirlineCellHtml(item)}</td>
-      <td rowspan="2">${renderStatusBadgeHtml(item, stageState)}</td>
-    `;
-
-    const subTr = document.createElement("tr");
-    subTr.innerHTML = `
-      <td><div class="place-main">${item.origin}</div></td>
-      <td><div class="place-main">${item.destination}</div></td>
-    `;
-
-    fragment.appendChild(tr);
-    fragment.appendChild(subTr);
-  });
-
-  tbody.innerHTML = "";
-  tbody.appendChild(fragment);
-}
-
 function mapRawFlightsToViewItems(flights) {
+  const list = Array.isArray(flights) ? flights : [];
   const byCanonical = new Map(
-    (flights || []).map((f) => [canonicalFlightCode(f.fnumber || f.flightId || f.code), f])
+    list.map((f) => [canonicalFlightCode(f.fnumber || f.flightId || f.code), f])
   );
 
   const matchedItems = [];
@@ -611,36 +468,130 @@ function mapRawFlightsToViewItems(flights) {
     });
   }
 
-  return sortFlightsForDisplay(groupCodeshareRows(matchedItems));
+  const groupedItems = groupCodeshareRows(matchedItems);
+  return sortFlightsForDisplay(groupedItems);
 }
 
-function formatClockWithSeconds(ms) {
-  return new Date(ms).toLocaleTimeString("ko-KR", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit"
+function renderTakeoffTimeHtml(item) {
+  const scheduled = formatTimeHhMm(item.takeoffTime);
+  const revised = formatTimeHhMm(item.revisedTakeoffTime);
+  const actual = formatTimeHhMm(item.actualTakeoffTime);
+
+  if (actual) {
+    return `<span class="time-actual">실제 이륙 ${actual}</span>`;
+  }
+  if (revised) {
+    return `<span class="time-revised">변경 예정 ${revised}</span>`;
+  }
+  if (scheduled) {
+    return `<span class="time-scheduled">${scheduled}</span>`;
+  }
+  return `<span class="time-empty">-</span>`;
+}
+
+function renderStatusBadgeHtml(item) {
+  const actual = formatTimeHhMm(item.actualTakeoffTime);
+  const rawStatus = String(item.statusText || "").trim();
+  const stageInfo = computeFlightStageState(item);
+
+  if (actual || /출발|이륙|DEPART/i.test(rawStatus)) {
+    return `<span class="status-badge status-departed">${actual ? `이륙 ${actual}` : (rawStatus || "출발")}</span>`;
+  }
+  if (rawStatus) {
+    return `<span class="status-badge status-info">${rawStatus}</span>`;
+  }
+  if (stageInfo && stageInfo.stage !== "BLANK") {
+    return `<span class="status-badge status-stage">${stageInfo.stageLabel}</span>`;
+  }
+  return `<span class="status-badge status-empty"></span>`;
+}
+
+function renderShowMapSvg(item, stageInfo) {
+  const originPoint = AIRPORT_POINTS[item.originCode] || AIRPORT_POINTS.ICN;
+  const destPoint = AIRPORT_POINTS.CRK;
+  const pct = Math.max(0, Math.min(100, Number(stageInfo?.progressPct) || 0));
+  const planeX = originPoint.x + ((destPoint.x - originPoint.x) * pct) / 100;
+  const planeY = originPoint.y + ((destPoint.y - originPoint.y) * pct) / 100;
+
+  return `
+    <div class="showmap-wrap" data-progress="${pct}">
+      <svg class="showmap-svg" viewBox="0 0 300 80" width="100%" height="56" aria-label="항로 진행 맵">
+        <line x1="${originPoint.x}" y1="${originPoint.y}" x2="${destPoint.x}" y2="${destPoint.y}" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="4 3" />
+        <line x1="${originPoint.x}" y1="${originPoint.y}" x2="${planeX.toFixed(1)}" y2="${planeY.toFixed(1)}" stroke="#2563eb" stroke-width="2.5" />
+        <circle cx="${originPoint.x}" cy="${originPoint.y}" r="4" fill="#0f172a" />
+        <text x="${originPoint.x}" y="${Math.max(12, originPoint.y - 7)}" font-size="9" text-anchor="middle" fill="#334155">${originPoint.label}</text>
+        <circle cx="${destPoint.x}" cy="${destPoint.y}" r="4" fill="#0f172a" />
+        <text x="${destPoint.x}" y="${Math.max(12, destPoint.y - 7)}" font-size="9" text-anchor="middle" fill="#334155">${destPoint.label}</text>
+        <circle cx="${planeX.toFixed(1)}" cy="${planeY.toFixed(1)}" r="5" fill="#2563eb" />
+      </svg>
+      <div class="showmap-meta">${stageInfo.stageLabel}${stageInfo.etaHhMm ? ` · ETA ${stageInfo.etaHhMm}` : ""} (${pct}%)</div>
+    </div>
+  `;
+}
+
+function renderTable() {
+  const tbody =
+    document.querySelector("#watchlist-tbody") ||
+    document.querySelector("table tbody");
+  if (!tbody) return;
+
+  if (!Array.isArray(activeFlights) || activeFlights.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="4" class="empty-row">조회된 대상 항공편이 없습니다.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = activeFlights
+    .map((item) => {
+      const codesText = (item.codes && item.codes.length > 0 ? item.codes : [item.code]).join(" / ");
+      const airlinesText = (item.airlines && item.airlines.length > 0 ? item.airlines : [item.airline])
+        .filter(Boolean)
+        .join(" / ");
+      const stageInfo = computeFlightStageState(item);
+      const showMapHtml = stageInfo.stage === "SHOW_MAP" ? renderShowMapSvg(item, stageInfo) : "";
+
+      return `
+        <tr data-flight-code="${item.code}">
+          <td class="cell-flight">
+            <div class="flight-code">${codesText}</div>
+            <div class="flight-time">${renderTakeoffTimeHtml(item)}</div>
+            ${showMapHtml}
+          </td>
+          <td class="cell-airline">${airlinesText}</td>
+          <td class="cell-route">
+            <div class="route-origin">${item.origin}</div>
+            <div class="route-dest">${item.destination}</div>
+          </td>
+          <td class="cell-status">${renderStatusBadgeHtml(item)}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+async function fetchFlightsFromBackend() {
+  const resp = await fetch("/api/flights?city=CRK", {
+    headers: { Accept: "application/json" }
   });
+  if (!resp.ok) {
+    throw new Error(`HTTP ${resp.status}`);
+  }
+  return resp.json();
 }
 
-async function refreshDepartureTimes() {
+async function refreshFlights() {
   if (isRefreshing) return;
   isRefreshing = true;
+
+  const refreshBtn = document.querySelector("#refresh-btn");
+  const refreshStatusText = document.querySelector("#refresh-status-text");
+
   if (refreshBtn) {
     refreshBtn.disabled = true;
-    refreshBtn.textContent = "조회 중...";
-  }
-  if (refreshStatusText) {
-    refreshStatusText.textContent = "출발·이륙시간 및 위치 갱신 중...";
+    refreshBtn.textContent = "갱신 중...";
   }
 
   try {
-    const dateStr = typeof getKstDateString === "function" ? getKstDateString() : "";
-    const res = await fetchConsolidatedFlights({
-      date: dateStr,
-      city: "CRK",
-      watchlist: TARGET_CODES
-    });
-
+    const res = await fetchFlightsFromBackend();
     activeFlights = mapRawFlightsToViewItems(Array.isArray(res?.flights) ? res.flights : []);
     renderTable();
     if (refreshStatusText) {
@@ -681,25 +632,30 @@ async function pollAdsbForEligibleFlights() {
         continue;
       }
 
-      const takeoffHhMm = formatTimeHhMm(item.actualTakeoffTime);
-      const takeoffMins = timeToMinutes(takeoffHhMm);
+      const actualHhMm = formatTimeHhMm(item.actualTakeoffTime);
+      const takeoffMins = timeToMinutes(actualHhMm);
       if (takeoffMins === null) continue;
 
-      const elapsedMin = elapsedMinutesFrom(takeoffMins, nowMins);
-      if (typeof elapsedMin !== "number" || elapsedMin < ADSB_START_AFTER_TAKEOFF_MIN) {
+      const elapsed = elapsedMinutesFrom(takeoffMins, nowMins);
+      if (typeof elapsed !== "number" || elapsed < ADSB_START_AFTER_TAKEOFF_MIN) {
         continue;
       }
 
-      const lastPollAt = lastAdsbPollAtByFlight.get(flightKey) || 0;
-      if (nowMs - lastPollAt < ADSB_POLL_INTERVAL_MS) {
+      const lastPollMs = adsbLastPollMsByFlight.get(flightKey) || 0;
+      if (nowMs - lastPollMs < ADSB_POLL_INTERVAL_MS) {
         continue;
       }
+      adsbLastPollMsByFlight.set(flightKey, nowMs);
 
-      lastAdsbPollAtByFlight.set(flightKey, nowMs);
-      const callsign = Array.isArray(item.codes) && item.codes.length > 0 ? item.codes[0] : item.code;
-      const landed = await checkAdsbLandingSignal(callsign);
+      const callsigns = Array.isArray(item.codes) && item.codes.length > 0 ? item.codes : [item.code];
+      const query = encodeURIComponent(callsigns.join(","));
+      const resp = await fetch(`/api/adsb-landing?callsigns=${query}`, {
+        headers: { Accept: "application/json" }
+      });
+      if (!resp.ok) continue;
 
-      if (landed) {
+      const data = await resp.json();
+      if (data?.landed) {
         adsbLandedByFlight.set(flightKey, true);
         anyChanged = true;
       }
@@ -708,24 +664,28 @@ async function pollAdsbForEligibleFlights() {
     if (anyChanged) {
       renderTable();
     }
+  } catch (err) {
+    console.warn("ADS-B 착륙 확인 오류:", err);
   } finally {
     isPollingAdsb = false;
   }
 }
 
-if (refreshBtn) {
-  refreshBtn.addEventListener("click", refreshDepartureTimes);
+function startWatchlistLoop() {
+  refreshFlights();
+  if (adsbTimerId) {
+    clearInterval(adsbTimerId);
+  }
+  adsbTimerId = setInterval(() => {
+    pollAdsbForEligibleFlights();
+    renderTable();
+  }, 60 * 1000);
 }
 
-const initialDateStr = typeof getKstDateString === "function" ? getKstDateString() : "";
-const cachedFlights = readCachedFlights(initialDateStr, "CRK");
-if (cachedFlights && cachedFlights.length > 0) {
-  activeFlights = mapRawFlightsToViewItems(cachedFlights);
-}
-renderTable();
-
-refreshDepartureTimes();
-setInterval(refreshDepartureTimes, POLL_MS || 60 * 1000);
-
-pollAdsbForEligibleFlights();
-setInterval(pollAdsbForEligibleFlights, ADSB_POLL_INTERVAL_MS);
+document.addEventListener("DOMContentLoaded", () => {
+  const refreshBtn = document.querySelector("#refresh-btn");
+  if (refreshBtn) {
+    refreshBtn.addEventListener("click", refreshFlights);
+  }
+  startWatchlistLoop();
+});
