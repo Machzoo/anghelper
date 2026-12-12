@@ -221,6 +221,11 @@
       color: #92400e;
       border: 1px solid #fcd34d;
     }
+    .empty-row {
+      color: var(--muted);
+      padding: 20px 12px;
+      font-size: 0.88rem;
+    }
 
     @media (max-width: 600px) {
       main {
@@ -289,7 +294,7 @@
         <div class="panel-heading">
           <h1>클락행 이륙시간 조회</h1>
           <p class="desc">
-            KAC·ICN 출발 현황 기준 예정 시각, 변경 시각, 실제 이륙 시각을 표시합니다.
+            출발현황 조회에 잡힌 편명만 표시하며, 예정·변경·실제 이륙 시각을 보여줍니다.
           </p>
         </div>
         <div class="refresh-controls">
@@ -341,23 +346,26 @@
         </span>`
     };
 
-    // 부산(PUS) -> 클라크(CRK) KE5655 / LJ641 공동운항 그룹
-    const CODEShare_GROUPS = [
+    const CODESHARE_GROUPS = [
+      ["LJ45", "KE5763"],
+      ["OZ707", "KE5655"],
       ["KE5655", "LJ641"]
     ];
 
-    const FALLBACK_WATCHLIST = [
-      { code: "RF521", airline: "에어로케이", logoKey: "aerok", originCode: "CJJ", origin: "청주 (CJJ)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:35", revisedTakeoffTime: "", actualTakeoffTime: "", statusText: "", regionGroup: "KAC" },
-      { code: "KE5655", airline: "대한항공", logoKey: "koreanair", originCode: "PUS", origin: "부산 (PUS)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:45", revisedTakeoffTime: "", actualTakeoffTime: "", statusText: "", regionGroup: "KAC" },
-      { code: "LJ641", airline: "진에어", logoKey: "jinair", originCode: "PUS", origin: "부산 (PUS)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:45", revisedTakeoffTime: "", actualTakeoffTime: "", statusText: "", regionGroup: "KAC" },
-      { code: "7C2187", airline: "제주항공", logoKey: "jejuair", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:45", revisedTakeoffTime: "", actualTakeoffTime: "", statusText: "", regionGroup: "ICN" },
-      { code: "7C2107", airline: "제주항공", logoKey: "jejuair", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:40", revisedTakeoffTime: "", actualTakeoffTime: "", statusText: "", regionGroup: "ICN" },
-      { code: "LJ45", airline: "진에어", logoKey: "jinair", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:35", revisedTakeoffTime: "", actualTakeoffTime: "", statusText: "", regionGroup: "ICN" },
-      { code: "OZ707", airline: "아시아나항공", logoKey: "asiana", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "22:05", revisedTakeoffTime: "", actualTakeoffTime: "", statusText: "", regionGroup: "ICN" }
-    ];
+    const TARGET_FLIGHT_META = {
+      RF521: { airline: "에어로케이", logoKey: "aerok", originCode: "CJJ", origin: "청주 (CJJ)", destCode: "CRK", destination: "클라크 (CRK)", defaultScheduled: "22:00", regionGroup: "KAC" },
+      KE5655: { airline: "대한항공", logoKey: "koreanair", originCode: "PUS", origin: "부산 (PUS)", destCode: "CRK", destination: "클라크 (CRK)", defaultScheduled: "22:05", regionGroup: "KAC" },
+      LJ641: { airline: "진에어", logoKey: "jinair", originCode: "PUS", origin: "부산 (PUS)", destCode: "CRK", destination: "클라크 (CRK)", defaultScheduled: "22:05", regionGroup: "KAC" },
+      "7C2107": { airline: "제주항공", logoKey: "jejuair", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", defaultScheduled: "21:40", regionGroup: "ICN" },
+      LJ45: { airline: "진에어", logoKey: "jinair", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", defaultScheduled: "21:35", regionGroup: "ICN" },
+      KE5763: { airline: "대한항공", logoKey: "koreanair", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", defaultScheduled: "21:35", regionGroup: "ICN" },
+      OZ707: { airline: "아시아나항공", logoKey: "asiana", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", defaultScheduled: "22:05", regionGroup: "ICN" }
+    };
 
+    const TARGET_CODES = Object.keys(TARGET_FLIGHT_META);
     const POLL_MS = 60 * 1000;
     let isRefreshing = false;
+    let activeFlights = [];
 
     const tbody = document.getElementById("watchlistBody");
     const refreshBtn = document.getElementById("refreshFlightsBtn");
@@ -365,6 +373,22 @@
 
     function normalizeCode(code) {
       return String(code || "").replace(/\s+/g, "").trim().toUpperCase();
+    }
+
+    function canonicalFlightCode(code) {
+      const clean = normalizeCode(code);
+      const match = /^([A-Z0-9]{2,3})0+(\d+)$/.exec(clean);
+      return match ? `${match[1]}${match[2]}` : clean;
+    }
+
+    function detectLogoKey(airlineName, code) {
+      const text = `${airlineName || ""} ${code || ""}`.toLowerCase();
+      if (text.includes("제주") || text.includes("7c") || text.includes("jja")) return "jejuair";
+      if (text.includes("진에어") || text.includes("lj") || text.includes("jna")) return "jinair";
+      if (text.includes("대한") || text.includes("ke") || text.includes("kal")) return "koreanair";
+      if (text.includes("아시아나") || text.includes("oz") || text.includes("aar")) return "asiana";
+      if (text.includes("에어로케이") || text.includes("rf") || text.includes("eok")) return "aerok";
+      return "";
     }
 
     function formatTimeHhMm(raw) {
@@ -420,7 +444,6 @@
       const formattedDirect = formatTimeHhMm(directCandidate);
       if (formattedDirect) return formattedDirect;
 
-      // 상태 텍스트가 '출발'/'이륙'이고 etime/rtime이 실제 출발 시각으로 내려오는 경우 보조 추출
       const statusText = String(flightObj.stattxt || flightObj.statusText || "").trim();
       if (/출발|이륙|DEPART/i.test(statusText)) {
         return formatTimeHhMm(flightObj.rtime || flightObj.etime || "");
@@ -437,16 +460,15 @@
         "";
       const formatted = formatTimeHhMm(rawRevised);
       if (!formatted) return "";
-      // 실제 이륙 시각과 동일한 값이면 변경 예정 시각으로 중복 표시하지 않음
       if (actualTakeoff && formatted === actualTakeoff) return "";
       return formatted;
     }
 
     function syncCodeshareFlights(items) {
-      const byCode = new Map(items.map((item) => [normalizeCode(item.code), item]));
+      const byCanonical = new Map(items.map((item) => [canonicalFlightCode(item.code), item]));
 
-      for (const group of CODEShare_GROUPS) {
-        const members = group.map((c) => byCode.get(normalizeCode(c))).filter(Boolean);
+      for (const group of CODESHARE_GROUPS) {
+        const members = group.map((c) => byCanonical.get(canonicalFlightCode(c))).filter(Boolean);
         if (members.length < 2) continue;
 
         const scheduled = members.find((m) => m.takeoffTime)?.takeoffTime || "";
@@ -464,16 +486,6 @@
 
       return items;
     }
-
-    let WATCHLIST = syncCodeshareFlights(
-      FALLBACK_WATCHLIST.map((item) => ({
-        ...item,
-        code: normalizeCode(item.code),
-        takeoffTime: formatTimeHhMm(item.takeoffTime),
-        revisedTakeoffTime: formatTimeHhMm(item.revisedTakeoffTime),
-        actualTakeoffTime: formatTimeHhMm(item.actualTakeoffTime)
-      }))
-    );
 
     function renderTakeoffTimeHtml(item) {
       const scheduled = formatTimeHhMm(item.takeoffTime);
@@ -534,7 +546,16 @@
       const fragment = document.createDocumentFragment();
       let prevGroup = null;
 
-      WATCHLIST.forEach((item) => {
+      if (!Array.isArray(activeFlights) || activeFlights.length === 0) {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td colspan="4" class="empty-row">조회된 출발 항공편이 없습니다.</td>`;
+        fragment.appendChild(tr);
+        tbody.innerHTML = "";
+        tbody.appendChild(fragment);
+        return;
+      }
+
+      activeFlights.forEach((item) => {
         const isNewGroup = prevGroup !== null && prevGroup !== item.regionGroup;
         prevGroup = item.regionGroup;
 
@@ -584,45 +605,50 @@
           const dateStr = typeof window.__getKstDateString === "function"
             ? window.__getKstDateString()
             : "";
-          const codeList = WATCHLIST.map((w) => w.code);
 
           const res = await window.__fetchConsolidatedFlights({
             date: dateStr,
             city: "CRK",
-            watchlist: codeList
+            watchlist: TARGET_CODES
           });
 
           const flights = Array.isArray(res?.flights) ? res.flights : [];
-          const byCode = new Map(
-            flights.map((f) => [normalizeCode(f.fnumber || f.code), f])
+          const byCanonical = new Map(
+            flights.map((f) => [canonicalFlightCode(f.fnumber || f.code), f])
           );
 
-          const updated = WATCHLIST.map((item) => {
-            const matched = byCode.get(normalizeCode(item.code));
-            if (!matched) return item;
+          const matchedItems = [];
+          for (const targetCode of TARGET_CODES) {
+            const canon = canonicalFlightCode(targetCode);
+            const matched = byCanonical.get(canon);
+            if (!matched) continue;
 
-            const originCode = String(matched.airport || item.originCode || "").trim().toUpperCase();
-            const destCode = String(matched.city || item.destCode || "CRK").trim().toUpperCase();
-            const scheduled = formatTimeHhMm(matched.stime) || item.takeoffTime;
-            const actual = extractActualTakeoffTime(matched) || item.actualTakeoffTime || "";
-            const revised = extractRevisedTakeoffTime(matched, actual) || item.revisedTakeoffTime || "";
+            const meta = TARGET_FLIGHT_META[targetCode] || {};
+            const originCode = String(matched.airport || meta.originCode || "").trim().toUpperCase();
+            const destCode = String(matched.city || meta.destCode || "CRK").trim().toUpperCase();
+            const airline = matched.airline || meta.airline || targetCode;
+            const logoKey = meta.logoKey || detectLogoKey(airline, targetCode);
+            const actual = extractActualTakeoffTime(matched);
+            const revised = extractRevisedTakeoffTime(matched, actual);
+            const scheduled = formatTimeHhMm(matched.stime) || meta.defaultScheduled || "";
 
-            return {
-              ...item,
-              airline: matched.airline || item.airline,
+            matchedItems.push({
+              code: targetCode,
+              airline,
+              logoKey,
               originCode,
-              origin: matched.boardingKor ? `${matched.boardingKor} (${originCode})` : item.origin,
+              origin: matched.boardingKor ? `${matched.boardingKor} (${originCode})` : (meta.origin || originCode),
               destCode,
-              destination: matched.arrivedKor ? `${matched.arrivedKor} (${destCode})` : item.destination,
+              destination: matched.arrivedKor ? `${matched.arrivedKor} (${destCode})` : (meta.destination || destCode),
               takeoffTime: scheduled,
               revisedTakeoffTime: revised,
               actualTakeoffTime: actual,
-              statusText: matched.stattxt || item.statusText || "",
-              regionGroup: originCode === "ICN" ? "ICN" : "KAC"
-            };
-          });
+              statusText: matched.stattxt || "",
+              regionGroup: originCode === "ICN" ? "ICN" : (meta.regionGroup || "KAC")
+            });
+          }
 
-          WATCHLIST = syncCodeshareFlights(updated);
+          activeFlights = syncCodeshareFlights(matchedItems);
           renderTable();
         }
 
