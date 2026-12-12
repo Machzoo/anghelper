@@ -37,6 +37,16 @@ function parseLimit(rawLimit) {
   return Math.min(parsed, 5500);
 }
 
+function makeFlightKey(it) {
+  return [
+    String(it.airFln || "").trim().toUpperCase(),
+    String(it.airport || "").trim().toUpperCase(),
+    String(it.city || "").trim().toUpperCase(),
+    String(it.std || "").trim(),
+    String(it.io || "").trim().toUpperCase(),
+  ].join("|");
+}
+
 async function fetchKac({
   keyParam,
   schLineType,
@@ -150,9 +160,11 @@ module.exports = async function handler(req, res) {
     const schStTime = normalizeTime4(query.schStTime, "0000");
     const schEdTime = normalizeTime4(query.schEdTime, "2359");
     const type = String(query.type || "json").trim() || "json";
-    const pageNo = String(query.pageNo || "1").trim() || "1";
+    const startPage = Number.parseInt(String(query.pageNo || "1"), 10) || 1;
 
-    let result = await fetchKac({
+    // 1차는 100건 단위로 요청하고, 04 에러 시 numOfRows 없이 요청
+    let activeRows = Math.min(maxRows, 100);
+    let firstRes = await fetchKac({
       keyParam,
       schLineType,
       schIOType,
@@ -160,12 +172,13 @@ module.exports = async function handler(req, res) {
       schStTime,
       schEdTime,
       type,
-      pageNo,
-      numOfRows: maxRows,
+      pageNo: startPage,
+      numOfRows: activeRows,
     });
 
-    if (!result.ok && result.isGatewayHttpError) {
-      result = await fetchKac({
+    if (!firstRes.ok && firstRes.isGatewayHttpError) {
+      activeRows = null;
+      firstRes = await fetchKac({
         keyParam,
         schLineType,
         schIOType,
@@ -173,35 +186,112 @@ module.exports = async function handler(req, res) {
         schStTime,
         schEdTime,
         type,
-        pageNo,
+        pageNo: startPage,
         numOfRows: null,
       });
     }
 
-    if (!result.ok) {
-      return res.status(result.status || 502).json({
-        ...result.payload,
+    if (!firstRes.ok) {
+      return res.status(firstRes.status || 502).json({
+        ...firstRes.payload,
         searchDate,
         totalCount: 0,
         flights: [],
       });
     }
 
-    const cappedItems = result.items.slice(0, maxRows);
+    const collected = [];
+    const seen = new Set();
+    let stopReason = "complete";
 
-    const flights = cappedItems
+    for (const row of firstRes.items) {
+      if (collected.length >= maxRows) break;
+      const key = makeFlightKey(row);
+      if (!seen.has(key)) {
+        seen.add(key);
+        collected.push(row);
+      }
+    }
+
+    const reportedTotal = Number(firstRes.totalCount || collected.length);
+    const targetTotal = Math.min(reportedTotal, maxRows);
+
+    if (!query.pageNo && collected.length > 0 && collected.length < targetTotal) {
+      let page = startPage + 1;
+      let loops = 0;
+
+      while (collected.length < targetTotal && loops < 60) {
+        const nextRes = await fetchKac({
+          keyParam,
+          schLineType,
+          schIOType,
+          originAirport,
+          schStTime,
+          schEdTime,
+          type,
+          pageNo: page,
+          numOfRows: activeRows,
+        });
+
+        if (!nextRes.ok) {
+          stopReason = `page_${page}_error_${nextRes.payload?.code || nextRes.status}`;
+          break;
+        }
+
+        if (!nextRes.items.length) {
+          stopReason = `page_${page}_empty`;
+          break;
+        }
+
+        let addedInPage = 0;
+        for (const row of nextRes.items) {
+          if (collected.length >= maxRows) break;
+          const key = makeFlightKey(row);
+          if (!seen.has(key)) {
+            seen.add(key);
+            collected.push(row);
+            addedInPage += 1;
+          }
+        }
+
+        // 이전 페이지와 동일한 항목만 반복되면 페이지네이션 미지원으로 간주하고 종료
+        if (addedInPage === 0) {
+          stopReason = `page_${page}_duplicate`;
+          break;
+        }
+
+        page += 1;
+        loops += 1;
+      }
+    }
+
+    const skipCounts = { flight: 0, airport: 0, city: 0, io: 0 };
+
+    const flights = collected
       .filter((it) => {
         const flightNumber = String(it.airFln || "").trim().toUpperCase();
         const depAirport = String(it.airport || "").trim().toUpperCase();
         const otherCity = String(it.city || "").trim().toUpperCase();
         const io = String(it.io || "").trim().toUpperCase();
 
-        const matchesFlight = watchFlights.size === 0 || watchFlights.has(flightNumber);
-        const matchesAirport = !originAirport || depAirport === originAirport;
-        const matchesCity = !targetCity || otherCity === targetCity;
-        const matchesIo = !desiredIo || desiredIo === "ALL" || io === desiredIo;
+        if (watchFlights.size > 0 && !watchFlights.has(flightNumber)) {
+          skipCounts.flight += 1;
+          return false;
+        }
+        if (originAirport && depAirport !== originAirport) {
+          skipCounts.airport += 1;
+          return false;
+        }
+        if (targetCity && otherCity !== targetCity) {
+          skipCounts.city += 1;
+          return false;
+        }
+        if (desiredIo && desiredIo !== "ALL" && io !== desiredIo) {
+          skipCounts.io += 1;
+          return false;
+        }
 
-        return matchesFlight && matchesAirport && matchesCity && matchesIo;
+        return true;
       })
       .map((it) => {
         const scheduledTime = normalizeTime4(it.std, "");
@@ -222,35 +312,4 @@ module.exports = async function handler(req, res) {
           city: String(it.city || "").trim().toUpperCase(),
           arrivedKor: String(it.arrivedKor || "").trim(),
           io,
-          line: String(it.line || "").trim(),
-          gate: it.gate !== null && it.gate !== undefined ? String(it.gate).trim() : "",
-          scheduledTime,
-          estimatedTime,
-          actualTakeoffTime,
-          isDeparted,
-          remark: remarkKor,
-          remarkEng,
-        };
-      });
-
-    return res.status(200).json({
-      searchDate,
-      totalCount: Number(result.totalCount || cappedItems.length),
-      fetchedCount: cappedItems.length,
-      maxRows,
-      flights,
-      ...(query.debug === "1"
-        ? {
-            maskedEndpoint: result.maskedEndpoint,
-            upstreamStatus: result.upstreamStatus,
-            sampleItem: cappedItems[0] || null,
-          }
-        : {}),
-    });
-  } catch (err) {
-    return res.status(500).json({
-      error: err && err.message ? err.message : String(err),
-      flights: [],
-    });
-  }
-};
+          line: String(it.line || "").
