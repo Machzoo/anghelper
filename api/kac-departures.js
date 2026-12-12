@@ -1,9 +1,38 @@
+function getKstTodayYmd() {
+  const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(kst.getUTCDate()).padStart(2, "0");
+  return `${y}${m}${d}`;
+}
+
 export default async function handler(req, res) {
-  const { airport = "CJJ", arrAirport = "CRK", date = "" } = req.query;
+  const {
+    airport = "",
+    arrAirport = "",
+    date = "",
+    io = "O"
+  } = req.query;
   const serviceKey = process.env.KAC_API_KEY;
 
   if (!serviceKey) {
     return res.status(500).json({ error: "KAC_API_KEY 환경변수가 설정되지 않았습니다." });
+  }
+
+  // 날짜 미지정 시 KST 기준 오늘 날짜(예: 20261212) 기본 적용
+  const targetDate = String(date || "").replace(/\D/g, "") || getKstTodayYmd();
+
+  // 공항 미지정 시 청주(CJJ), 김해(PUS)만 허용
+  const allowedAirports = airport
+    ? String(airport)
+        .toUpperCase()
+        .split(",")
+        .map((s) => s.trim())
+        .filter((code) => code === "CJJ" || code === "PUS")
+    : ["CJJ", "PUS"];
+
+  if (allowedAirports.length === 0) {
+    return res.status(200).json({ flights: [] });
   }
 
   try {
@@ -12,10 +41,14 @@ export default async function handler(req, res) {
     url.searchParams.set("pageNo", "1");
     url.searchParams.set("numOfRows", "100");
     url.searchParams.set("type", "json");
+    url.searchParams.set("schDate", targetDate);
 
-    if (airport) url.searchParams.set("schAirCode", String(airport).toUpperCase());
-    if (arrAirport) url.searchParams.set("schArrvAirCode", String(arrAirport).toUpperCase());
-    if (date) url.searchParams.set("schDate", String(date));
+    if (allowedAirports.length === 1) {
+      url.searchParams.set("schAirCode", allowedAirports[0]);
+    }
+    if (arrAirport) {
+      url.searchParams.set("schArrvAirCode", String(arrAirport).toUpperCase());
+    }
 
     const apiRes = await fetch(url.toString());
     const rawText = await apiRes.text();
@@ -63,28 +96,41 @@ export default async function handler(req, res) {
       [];
     const list = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
 
-    const flights = list.map((row) => {
-      const statusText = String(
-        row.RMK_KOR ?? row.rmkKor ?? row.RMK_ENG ?? row.status ?? ""
-      ).trim();
+    const targetIo = String(io || "O").toUpperCase();
 
-      return {
-        fnumber: String(row.AIR_FLN ?? row.airFln ?? row.fnumber ?? "").trim(),
-        masterflight: String(row.MASTER_FLIGHT ?? row.masterFlight ?? "").trim(),
-        airline: String(row.AIRLINE_KOREAN ?? row.AIRLINE_ENGLISH ?? "").trim(),
-        airport: String(row.AIRPORT ?? "").trim(),
-        city: String(row.CITY ?? "").trim(),
-        io: String(row.IO ?? "").trim(), // "I": 도착, "O": 출발
-        flightDate: String(row.FLIGHT_DATE ?? "").trim(),
-        stime: String(row.STD ?? row.std ?? row.stime ?? "").trim(),
-        etime: String(row.ETD ?? row.etd ?? row.etime ?? "").trim(),
-        atime: String(row.ATD ?? row.atd ?? row.atime ?? "").trim(),
-        stattxt: statusText,
-        isCancelled: /결항|취소|cancel/i.test(statusText)
-      };
+    const flights = list
+      .map((row) => {
+        const statusText = String(
+          row.RMK_KOR ?? row.rmkKor ?? row.RMK_ENG ?? row.status ?? ""
+        ).trim();
+
+        return {
+          fnumber: String(row.AIR_FLN ?? row.airFln ?? row.fnumber ?? "").trim(),
+          masterflight: String(row.MASTER_FLIGHT ?? row.masterFlight ?? "").trim(),
+          airline: String(row.AIRLINE_KOREAN ?? row.AIRLINE_ENGLISH ?? "").trim(),
+          airport: String(row.AIRPORT ?? "").trim(),
+          city: String(row.CITY ?? "").trim(),
+          io: String(row.IO ?? "").trim(),
+          flightDate: String(row.FLIGHT_DATE ?? "").trim(),
+          stime: String(row.STD ?? row.std ?? row.stime ?? "").trim(),
+          etime: String(row.ETD ?? row.etd ?? row.etime ?? "").trim(),
+          atime: String(row.ATD ?? row.atd ?? row.atime ?? "").trim(),
+          stattxt: statusText,
+          isCancelled: /결항|취소|cancel/i.test(statusText)
+        };
+      })
+      .filter((f) => {
+        if (targetIo !== "ALL" && f.io !== targetIo) return false;
+        if (!allowedAirports.includes(f.airport)) return false;
+        if (f.flightDate !== targetDate) return false;
+        return true;
+      });
+
+    return res.status(200).json({
+      date: targetDate,
+      airports: allowedAirports,
+      flights
     });
-
-    return res.status(200).json({ flights });
   } catch (err) {
     return res.status(500).json({ error: err.message || "KAC 조회 실패" });
   }
