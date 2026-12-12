@@ -171,6 +171,32 @@ table.flight-table tbody tr.group-start td {
   color: #475569;
 }
 
+.time-slots {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.flight-time {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.flight-time.time-strike {
+  text-decoration: line-through;
+  color: var(--muted);
+  opacity: 0.65;
+}
+
+.flight-time.time-current {
+  color: #b45309;
+  font-weight: 800;
+}
+
 .airline-banner {
   display: inline-flex;
   align-items: center;
@@ -327,6 +353,10 @@ table.flight-table tbody tr.group-start td {
 
   .takeoff-time {
     font-size: 0.7rem;
+  }
+
+  .flight-time {
+    font-size: 0.74rem;
   }
 
   .airline-banner {
