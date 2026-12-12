@@ -132,7 +132,7 @@ export class WatchlistController {
 
   hasUndepartedFlightsForOrigin(originCode) {
     for (const f of this.flightsMap.values()) {
-      if (f.origin === originCode && f.inWindow) {
+      if (f.origin === originCode) {
         if (!f.hasActualTakeoff && !this.departedFlightCodes.has(f.representative)) {
           return true;
         }
@@ -152,10 +152,6 @@ export class WatchlistController {
       const actual = row.actualTakeoffTime || "";
 
       const inWindow = isWithinScheduledWindow(scheduled);
-      if (!inWindow && CFG.dynamicFlightTemplates[rep]) {
-        this.flightsMap.delete(rep);
-        continue;
-      }
 
       flight.scheduledTime = scheduled;
       flight.estimatedTime = estimated;
