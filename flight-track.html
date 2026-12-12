@@ -6,7 +6,11 @@
   <title>Ang Helper</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="js/watchlist.js"></script>
+  <script type="module">
+    import { fetchConsolidatedFlights, getKstDateString } from "./js/watchlist.js";
+    window.__fetchConsolidatedFlights = fetchConsolidatedFlights;
+    window.__getKstDateString = getKstDateString;
+  </script>
   <style>
     :root {
       --bg: #f4f6fb;
@@ -177,6 +181,11 @@
       color: #111827;
       font-size: 0.9rem;
     }
+    .place-sub {
+      margin-top: 2px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
     .show-map-btn {
       border: 1px solid var(--primary);
       background: var(--primary);
@@ -301,7 +310,7 @@
         <div class="panel-heading">
           <h1>클락행 비행 상태 및 항적 조회</h1>
           <p class="desc">
-            ADS-B API 응답의 이륙 시각 및 실시간 좌표 정보를 바탕으로 비행 상태와 항적을 표시합니다.
+            KAC·ICN 출발 현황과 ADS-B 실시간 좌표 정보를 바탕으로 비행 상태와 항적을 표시합니다.
           </p>
         </div>
         <div class="refresh-controls">
@@ -363,7 +372,31 @@
         </span>`
     };
 
-    const WATCHLIST = Array.isArray(window.FLIGHT_WATCHLIST) ? window.FLIGHT_WATCHLIST : [];
+    const FALLBACK_WATCHLIST = [
+      { code: "RF521", airline: "에어로케이", logoKey: "aerok", originCode: "CJJ", origin: "청주 (CJJ)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:35", durationMinutes: 220, regionGroup: "KAC", aliases: ["RF521", "EOK521"] },
+      { code: "KE5655", airline: "대한항공", logoKey: "koreanair", originCode: "PUS", origin: "부산 (PUS)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:45", durationMinutes: 220, regionGroup: "KAC", aliases: ["KE5655", "KAL5655"] },
+      { code: "LJ641", airline: "진에어", logoKey: "jinair", originCode: "PUS", origin: "부산 (PUS)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "22:00", durationMinutes: 220, regionGroup: "KAC", aliases: ["LJ641", "JNA641"] },
+      { code: "7C2187", airline: "제주항공", logoKey: "jejuair", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:45", durationMinutes: 220, regionGroup: "ICN", aliases: ["7C2187", "JJA2187"] },
+      { code: "7C2107", airline: "제주항공", logoKey: "jejuair", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "22:30", durationMinutes: 220, regionGroup: "ICN", aliases: ["7C2107", "JJA2107"] },
+      { code: "LJ45", airline: "진에어", logoKey: "jinair", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "22:15", durationMinutes: 220, regionGroup: "ICN", aliases: ["LJ45", "JNA45"] },
+      { code: "OZ707", airline: "아시아나항공", logoKey: "asiana", originCode: "ICN", origin: "인천 (ICN)", destCode: "CRK", destination: "클라크 (CRK)", takeoffTime: "21:55", durationMinutes: 220, regionGroup: "ICN", aliases: ["OZ707", "AAR707"] }
+    ];
+
+    const rawWatchlist = Array.isArray(window.FLIGHT_WATCHLIST) && window.FLIGHT_WATCHLIST.length > 0
+      ? window.FLIGHT_WATCHLIST
+      : FALLBACK_WATCHLIST;
+
+    let WATCHLIST = rawWatchlist.map((item) => ({
+      ...item,
+      code: String(item.code || item.fnumber || "").trim().toUpperCase(),
+      originCode: String(item.originCode || item.airport || "").trim().toUpperCase(),
+      destCode: String(item.destCode || item.city || "CRK").trim().toUpperCase(),
+      takeoffTime: String(item.takeoffTime || item.stime || "").trim(),
+      durationMinutes: Number(item.durationMinutes) || 220,
+      aliases: Array.isArray(item.aliases) && item.aliases.length > 0
+        ? item.aliases
+        : [String(item.code || item.fnumber || "").trim().toUpperCase()]
+    }));
 
     const ONE_HOUR_MS = 60 * 60 * 1000;
     const STATE_POLL_MS = 3 * 60 * 1000;
@@ -425,9 +458,25 @@
       ];
     }
 
+    function formatHhMm(rawTime) {
+      const str = String(rawTime || "").trim();
+      if (!str) return "";
+      const colonMatch = /(\d{1,2}):(\d{2})/.exec(str);
+      if (colonMatch) {
+        return `${colonMatch[1].padStart(2, "0")}:${colonMatch[2]}`;
+      }
+      const digits = str.replace(/\D/g, "");
+      if (digits.length >= 4) {
+        const tail = digits.slice(-4);
+        return `${tail.slice(0, 2)}:${tail.slice(2, 4)}`;
+      }
+      return str;
+    }
+
     function getScheduledTakeoffMs(takeoffTimeStr, nowMs = Date.now()) {
-      if (!takeoffTimeStr || typeof takeoffTimeStr !== "string") return null;
-      const match = /(\d{1,2}):(\d{2})/.exec(takeoffTimeStr.trim());
+      const formatted = formatHhMm(takeoffTimeStr);
+      if (!formatted) return null;
+      const match = /^(\d{1,2}):(\d{2})$/.exec(formatted);
       if (!match) return null;
       const hours = Number(match[1]);
       const minutes = Number(match[2]);
@@ -436,8 +485,6 @@
       const d = new Date(nowMs);
       d.setHours(hours, minutes, 0, 0);
 
-      // 자정(00:00)을 넘긴 시간대에 야간 출발편(예: 21:35)을 조회할 때
-      // 오늘 날짜로 계산되어 미래 시각이 되는 경우 어제 날짜로 보정
       if (d.getTime() - nowMs > 12 * 60 * 60 * 1000) {
         d.setDate(d.getDate() - 1);
       }
@@ -529,6 +576,58 @@
       });
     }
 
+    async function syncAirportDepartures() {
+      if (typeof window.__fetchConsolidatedFlights !== "function") return;
+      const dateStr = typeof window.__getKstDateString === "function"
+        ? window.__getKstDateString()
+        : "";
+      const codeFilter = WATCHLIST.map((w) => w.code);
+
+      try {
+        const res = await window.__fetchConsolidatedFlights({
+          date: dateStr,
+          city: "CRK",
+          watchlist: codeFilter
+        });
+
+        const apiFlights = Array.isArray(res?.flights) ? res.flights : [];
+        if (apiFlights.length === 0) return;
+
+        const byCode = new Map(
+          apiFlights.map((f) => [String(f.fnumber || "").trim().toUpperCase(), f])
+        );
+
+        WATCHLIST = WATCHLIST.map((item) => {
+          const matched = byCode.get(item.code);
+          if (!matched) return item;
+          const originCode = String(matched.airport || item.originCode || "").trim().toUpperCase();
+          const destCode = String(matched.city || item.destCode || "CRK").trim().toUpperCase();
+          const formattedTime = formatHhMm(matched.stime || matched.etime) || item.takeoffTime;
+
+          return {
+            ...item,
+            airline: matched.airline || item.airline,
+            originCode,
+            origin: matched.boardingKor
+              ? `${matched.boardingKor} (${originCode})`
+              : item.origin,
+            destCode,
+            destination: matched.arrivedKor
+              ? `${matched.arrivedKor} (${destCode})`
+              : item.destination,
+            takeoffTime: formattedTime,
+            regionGroup: originCode === "ICN" ? "ICN" : "KAC",
+            departureStatusText: matched.stattxt || "",
+            gate: matched.gate || ""
+          };
+        });
+
+        renderWatchlistTable();
+      } catch (err) {
+        console.warn("KAC/ICN 출발현황 동기화 생략:", err?.message || err);
+      }
+    }
+
     async function checkAuxiliaryAdsb(aliases, hex = "", takeoffTime = "", originCode = "", timeoutMs = 4000) {
       const params = new URLSearchParams();
       if (Array.isArray(aliases) && aliases.length > 0) {
@@ -570,19 +669,16 @@
       }
     }
 
-    // 반환값: "before" | "airborne" | "landed" | "blank"
     function getDisplayMode(item, rawRecord, nowMs = Date.now()) {
       const record = resetStaleDailyRecordIfNeeded(item, rawRecord, nowMs);
       const st = record?.statusInfo;
       const durationMs = (item.durationMinutes || 220) * 60 * 1000;
       const landedAt = record?.landedAt || null;
 
-      // 1. 착륙 후 1시간 이내면 '착륙', 1시간이 넘으면 '공란'
       if (landedAt) {
         return nowMs <= landedAt + ONE_HOUR_MS ? "landed" : "blank";
       }
 
-      // 2. 실시간 이륙/공중 신호가 있거나, 실제 이륙 시각 기준 비행 구간이면 'airborne'(Show Map)
       const actualTakeoffMs = record?.actualTakeoffAt || null;
       if (st?.isTakeoffConfirmed || st?.isAirborne) {
         return "airborne";
@@ -594,7 +690,6 @@
         return "landed";
       }
 
-      // 3. 이륙 1시간 전 ~ 이륙 직전 구간이면 'before'(이륙 전)
       const schedMs = getScheduledTakeoffMs(item.takeoffTime, nowMs);
       if (schedMs !== null) {
         const preWindowStart = schedMs - ONE_HOUR_MS;
@@ -606,8 +701,7 @@
         }
       }
 
-      // 4. 그 외 시간대는 공란
-      return "blank";
+      return "before";
     }
 
     function shouldQueryFlightApi(item, rawRecord, nowMs = Date.now()) {
@@ -638,10 +732,9 @@
         btn.addEventListener("click", () => handleShowMap(item, btn));
       } else if (mode === "landed") {
         td.innerHTML = `<span class="status-badge status-landed">착륙</span>`;
-      } else if (mode === "before") {
-        td.innerHTML = `<span class="status-badge status-before">이륙 전</span>`;
       } else {
-        td.innerHTML = ``;
+        const subLabel = item.departureStatusText ? ` (${item.departureStatusText})` : "";
+        td.innerHTML = `<span class="status-badge status-before">이륙 전${subLabel}</span>`;
       }
     }
 
@@ -908,7 +1001,7 @@
         tr.innerHTML = `
           <td rowspan="2">
             <div class="flight-code">${item.code}</div>
-            <div class="takeoff-time">${item.takeoffTime}</div>
+            <div class="takeoff-time">${item.takeoffTime || "-"}</div>
           </td>
           <td colspan="2">${renderAirlineCellHtml(item)}</td>
           <td rowspan="2" class="action-cell"></td>
@@ -939,6 +1032,7 @@
       refreshStatusText.textContent = "편명 상태 갱신 중...";
 
       try {
+        await syncAirportDepartures();
         for (const item of WATCHLIST) {
           await refreshSingleFlightStatus(item, force);
         }
