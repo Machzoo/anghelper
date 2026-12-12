@@ -1,309 +1,166 @@
-:root {
-  --bg: #f4f6fb;
-  --card: #ffffff;
-  --text: #111827;
-  --muted: #6b7280;
-  --border: #cbd5e1;
-  --group-divider: #334155;
-  --row-hover: #f8faff;
+function getKstTodayYmd() {
+  const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
+  const y = kst.getUTCFullYear();
+  const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(kst.getUTCDate()).padStart(2, "0");
+  return `${y}${m}${d}`;
 }
 
-*, *::before, *::after {
-  box-sizing: border-box;
+function normalizeFlightCode(code) {
+  const clean = String(code || "").replace(/\s+/g, "").trim().toUpperCase();
+  const match = /^([A-Z0-9]{2,3})0+(\d+)$/.exec(clean);
+  return match ? `${match[1]}${match[2]}` : clean;
 }
 
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.45;
+function normalizeFlightRow(row) {
+  const rawFlightNumber = String(
+    row.flightId ?? row.AIR_FLN ?? row.fnumber ?? ""
+  )
+    .replace(/\s+/g, "")
+    .trim()
+    .toUpperCase();
+
+  const fnumber = normalizeFlightCode(rawFlightNumber);
+
+  const city = String(
+    row.airportCode ?? row.CITY ?? row.city ?? ""
+  )
+    .trim()
+    .toUpperCase();
+
+  const stime = String(
+    row.scheduleDateTime ?? row.STD ?? row.stime ?? ""
+  ).trim();
+
+  const etime = String(
+    row.estimatedDateTime ?? row.ETD ?? row.etime ?? ""
+  ).trim();
+
+  const gate = String(row.gatenumber ?? row.gate ?? row.GATE ?? "").trim();
+
+  const stattxt = String(
+    row.remark ?? row.RMK_KOR ?? row.RMK_ENG ?? ""
+  ).trim();
+
+  const flightDate = String(
+    row.scheduleDate ??
+      row.FLIGHT_DATE ??
+      (stime.length >= 8 ? stime.slice(0, 8) : "")
+  ).trim();
+
+  return {
+    ufid: String(row.fid ?? row.UFID ?? `${flightDate || ""}ICNO${rawFlightNumber}`).trim(),
+    fnumber,
+    rawFlightNumber,
+    airline: String(row.airline ?? row.AIRLINE_KOREAN ?? "").trim(),
+    airport: "ICN",
+    boardingKor: "인천",
+    arrivedKor: String(row.airport ?? row.ARRIVED_KOR ?? "").trim(),
+    city,
+    io: "O",
+    flightDate,
+    stime,
+    etime,
+    gate,
+    stattxt,
+    isCancelled: /결항|취소|cancel/i.test(stattxt)
+  };
 }
 
-#siteHeader {
-  min-height: 57px;
-}
+function buildIcnApiUrl(serviceKey, targetDate, targetCity) {
+  const baseUrl =
+    "https://apis.data.go.kr/B551177/statusOfPassengerFlights/getPassengerDepartures";
 
-main {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 20px 16px 60px;
-}
+  // 이미 인코딩된 키(%2B, %3D 등)인 경우 이중 인코딩 방지, 원본 키인 경우 인코딩 적용
+  const encodedKey = /%[0-9A-Fa-f]{2}/.test(serviceKey)
+    ? serviceKey
+    : encodeURIComponent(serviceKey);
 
-section.panel {
-  background: var(--card);
-  border: 1px solid #e2e8f0;
-  border-radius: 16px;
-  padding: 22px;
-  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
-}
+  const params = new URLSearchParams({
+    type: "json",
+    numOfRows: "200",
+    pageNo: "1"
+  });
 
-.panel-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
-.panel-heading {
-  flex: 1 1 360px;
-}
-
-h1 {
-  margin: 0 0 6px;
-  font-size: 1.2rem;
-  font-weight: 800;
-}
-
-.desc {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.88rem;
-}
-
-.refresh-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.refresh-btn {
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-  color: #0f172a;
-  padding: 8px 13px;
-  border-radius: 9px;
-  font-size: 0.84rem;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.refresh-btn:hover:not(:disabled) {
-  background: #f8fafc;
-  border-color: #94a3b8;
-}
-
-.refresh-btn:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-.refresh-status {
-  font-size: 0.8rem;
-  color: var(--muted);
-  white-space: nowrap;
-}
-
-.table-wrap {
-  border: 1.5px solid var(--border);
-  border-radius: 12px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  background: #fff;
-}
-
-table.flight-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.9rem;
-}
-
-table.flight-table th,
-table.flight-table td {
-  border: 1px solid var(--border);
-  padding: 10px 12px;
-  text-align: center;
-  vertical-align: middle;
-}
-
-table.flight-table thead th {
-  background: #f1f5f9;
-  font-weight: 800;
-  color: #1e293b;
-  font-size: 0.86rem;
-}
-
-table.flight-table tbody tr:hover {
-  background: var(--row-hover);
-}
-
-table.flight-table tbody tr.group-start td {
-  border-top: 3px solid var(--group-divider);
-}
-
-.col-flight { width: 22%; }
-.col-half { width: 29%; }
-.col-status { width: 20%; }
-
-.flight-code {
-  display: inline-block;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-weight: 800;
-  font-size: 0.9rem;
-  white-space: nowrap;
-}
-
-.takeoff-time-group {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  flex-wrap: wrap;
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: #475569;
-}
-
-.time-scheduled-strike {
-  text-decoration: line-through;
-  color: #94a3b8;
-  font-weight: 600;
-}
-
-.time-estimated {
-  color: #0f172a;
-  font-weight: 800;
-}
-
-.time-actual-takeoff {
-  color: #047857;
-  font-weight: 800;
-  background: #ecfdf5;
-  border: 1px solid #a7f3d0;
-  padding: 1px 6px;
-  border-radius: 6px;
-}
-
-.airline-banner {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.airline-emblem {
-  width: 30px;
-  height: 30px;
-  border-radius: 7px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  overflow: hidden;
-  border: 1px solid #cbd5e1;
-  background: #ffffff;
-}
-
-.airline-emblem img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  transform: scale(1.28);
-  display: block;
-}
-
-.place-main {
-  font-weight: 700;
-  color: #111827;
-  font-size: 0.9rem;
-}
-
-.status-badge {
-  display: inline-block;
-  padding: 5px 10px;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 800;
-  white-space: nowrap;
-}
-
-.status-before {
-  background: #f1f5f9;
-  color: #475569;
-  border: 1px solid #cbd5e1;
-}
-
-.status-departed {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
-}
-
-.status-delayed {
-  background: #fef3c7;
-  color: #92400e;
-  border: 1px solid #fcd34d;
-}
-
-.empty-row {
-  color: var(--muted);
-  padding: 20px 12px;
-  font-size: 0.88rem;
-}
-
-@media (max-width: 600px) {
-  main {
-    padding: 12px 8px 40px;
+  if (targetDate) {
+    params.set("from_time", "0000");
+    params.set("to_time", "2359");
   }
-  section.panel {
-    padding: 14px 10px;
-    border-radius: 12px;
+  if (targetCity) {
+    params.set("airport", targetCity);
   }
-  h1 {
-    font-size: 1.05rem;
+
+  return `${baseUrl}?serviceKey=${encodedKey}&${params.toString()}`;
+}
+
+export default async function handler(req, res) {
+  const {
+    city = "CRK",
+    flightNumber = "",
+    date = ""
+  } = req.query || {};
+
+  const serviceKey = String(process.env.ICN_API_KEY || "").trim();
+  if (!serviceKey) {
+    return res.status(500).json({ error: "ICN_API_KEY 환경변수가 설정되지 않았습니다." });
   }
-  .desc {
-    font-size: 0.8rem;
-  }
-  .refresh-btn {
-    padding: 7px 11px;
-    font-size: 0.78rem;
-  }
-  .refresh-status {
-    font-size: 0.74rem;
-  }
-  table.flight-table {
-    font-size: 0.78rem;
-  }
-  table.flight-table th,
-  table.flight-table td {
-    padding: 7px 5px;
-  }
-  .col-flight { width: 25%; }
-  .col-half { width: 27%; }
-  .col-status { width: 21%; }
-  .flight-code {
-    padding: 3px 7px;
-    font-size: 0.78rem;
-  }
-  .takeoff-time-group {
-    font-size: 0.72rem;
-  }
-  .airline-banner {
-    gap: 6px;
-    font-size: 0.78rem;
-  }
-  .airline-emblem {
-    width: 24px;
-    height: 24px;
-    border-radius: 6px;
-  }
-  .place-main {
-    font-size: 0.76rem;
-  }
-  .status-badge {
-    padding: 4px 7px;
-    font-size: 0.72rem;
+
+  const targetDate = String(date || "").replace(/\D/g, "") || getKstTodayYmd();
+  const targetCity = String(city || "CRK").trim().toUpperCase();
+  const targetFlightNumber = normalizeFlightCode(flightNumber);
+
+  try {
+    const apiUrl = buildIcnApiUrl(serviceKey, targetDate, targetCity);
+    const apiRes = await fetch(apiUrl);
+    const rawText = await apiRes.text();
+
+    if (!apiRes.ok) {
+      return res.status(apiRes.status).json({
+        error: `ICN API HTTP ${apiRes.status}`,
+        detail: rawText.slice(0, 400)
+      });
+    }
+
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      return res.status(500).json({
+        error: "ICN API JSON 파싱 실패",
+        detail: rawText.slice(0, 400)
+      });
+    }
+
+    const headerCode = data?.response?.header?.resultCode;
+    if (headerCode && headerCode !== "00") {
+      return res.status(400).json({
+        error: `ICN API 오류 (${headerCode})`,
+        detail: data?.response?.header?.resultMsg || "공공데이터포털 오류"
+      });
+    }
+
+    const rawItems =
+      data?.response?.body?.items?.item ??
+      data?.response?.body?.items ??
+      [];
+    const rows = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
+
+    const flights = rows
+      .map(normalizeFlightRow)
+      .filter((f) => {
+        if (targetDate && f.flightDate && f.flightDate !== targetDate) return false;
+        if (targetCity && f.city && f.city !== targetCity) return false;
+        if (targetFlightNumber && f.fnumber !== targetFlightNumber) return false;
+        return Boolean(f.fnumber);
+      });
+
+    return res.status(200).json({
+      date: targetDate,
+      airport: "ICN",
+      city: targetCity,
+      flights
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || "ICN 조회 실패" });
   }
 }
