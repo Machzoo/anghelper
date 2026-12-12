@@ -6,28 +6,25 @@ function getKstTodayYmd() {
   return `${y}${m}${d}`;
 }
 
-async function fetchKacPage({ serviceKey, airportCode, arrAirport, targetDate, pageNo }) {
+async function fetchKacPage({ serviceKey, pageNo, numOfRows = 100 }) {
   const url = new URL("https://apis.data.go.kr/B551178/flight-status/detail");
   url.searchParams.set("serviceKey", serviceKey);
   url.searchParams.set("pageNo", String(pageNo));
-  url.searchParams.set("numOfRows", "100");
+  url.searchParams.set("numOfRows", String(numOfRows));
   url.searchParams.set("type", "json");
-  url.searchParams.set("schDate", targetDate);
-  if (airportCode) url.searchParams.set("schAirCode", airportCode);
-  if (arrAirport) url.searchParams.set("schArrvAirCode", arrAirport);
 
   const apiRes = await fetch(url.toString());
   const rawText = await apiRes.text();
 
   if (!apiRes.ok) {
-    throw new Error(`KAC API HTTP ${apiRes.status} (${airportCode}): ${rawText.slice(0, 300)}`);
+    throw new Error(`KAC API HTTP ${apiRes.status}: ${rawText.slice(0, 300)}`);
   }
 
   let data;
   try {
     data = JSON.parse(rawText);
   } catch {
-    throw new Error(`JSON 파싱 실패 (${airportCode}): ${rawText.slice(0, 300)}`);
+    throw new Error(`JSON 파싱 실패: ${rawText.slice(0, 300)}`);
   }
 
   const resultCode =
@@ -40,7 +37,7 @@ async function fetchKacPage({ serviceKey, airportCode, arrAirport, targetDate, p
     "";
 
   if (resultCode && String(resultCode) !== "00" && String(resultCode) !== "0") {
-    throw new Error(`KAC API 오류 (${airportCode} / ${resultCode}): ${resultMsg}`);
+    throw new Error(`KAC API 오류 (${resultCode}): ${resultMsg}`);
   }
 
   const body = data?.response?.body ?? data?.body ?? {};
@@ -51,39 +48,27 @@ async function fetchKacPage({ serviceKey, airportCode, arrAirport, targetDate, p
   return { rows, totalCount };
 }
 
-async function fetchKacByAirport({ serviceKey, airportCode, arrAirport, targetDate, maxPages = 10 }) {
-  const all = [];
-  for (let pageNo = 1; pageNo <= maxPages; pageNo += 1) {
-    const { rows, totalCount } = await fetchKacPage({
-      serviceKey,
-      airportCode,
-      arrAirport,
-      targetDate,
-      pageNo
-    });
-    if (rows.length === 0) break;
-    all.push(...rows);
-    if (rows.length < 100) break;
-    if (totalCount > 0 && all.length >= totalCount) break;
-  }
-  return all;
-}
-
 export default async function handler(req, res) {
   const {
     airport = "",
+    city = "CRK",
     arrAirport = "",
+    flightNumber = "",
     date = "",
-    io = "O"
+    io = "O",
+    maxPages = "5"
   } = req.query;
-  const serviceKey = process.env.KAC_API_KEY;
 
+  const serviceKey = process.env.KAC_API_KEY;
   if (!serviceKey) {
     return res.status(500).json({ error: "KAC_API_KEY 환경변수가 설정되지 않았습니다." });
   }
 
   const targetDate = String(date || "").replace(/\D/g, "") || getKstTodayYmd();
-  const targetArrAirport = String(arrAirport || "").trim().toUpperCase();
+  const targetCity = String(city || arrAirport || "CRK").trim().toUpperCase();
+  const targetFlightNumber = String(flightNumber || "").trim().toUpperCase();
+  const targetIo = String(io || "O").toUpperCase();
+  const pageLimit = Math.max(1, Math.min(20, Number(maxPages) || 5));
 
   const allowedAirports = airport
     ? String(airport)
@@ -93,59 +78,64 @@ export default async function handler(req, res) {
         .filter((code) => code === "CJJ" || code === "PUS")
     : ["CJJ", "PUS"];
 
-  if (allowedAirports.length === 0) {
-    return res.status(200).json({ date: targetDate, airports: [], flights: [] });
-  }
-
   try {
-    const batches = await Promise.all(
-      allowedAirports.map((code) =>
-        fetchKacByAirport({
-          serviceKey,
-          airportCode: code,
-          arrAirport: targetArrAirport,
-          targetDate,
-          maxPages: 10
-        })
-      )
-    );
+    const allRows = [];
+    let totalCount = 0;
 
-    const mergedRaw = batches.flat();
-    const targetIo = String(io || "O").toUpperCase();
+    for (let pageNo = 1; pageNo <= pageLimit; pageNo += 1) {
+      const pageData = await fetchKacPage({
+        serviceKey,
+        pageNo,
+        numOfRows: 100
+      });
+      totalCount = pageData.totalCount || totalCount;
+      if (pageData.rows.length === 0) break;
+      allRows.push(...pageData.rows);
+      if (totalCount > 0 && allRows.length >= totalCount) break;
+    }
 
-    const flights = mergedRaw
+    const seen = new Set();
+
+    const flights = allRows
       .map((row) => {
-        const statusText = String(
-          row.RMK_KOR ?? row.rmkKor ?? row.RMK_ENG ?? row.status ?? ""
-        ).trim();
+        const statusText = String(row.RMK_KOR ?? row.RMK_ENG ?? "").trim();
 
         return {
-          fnumber: String(row.AIR_FLN ?? row.airFln ?? row.fnumber ?? "").trim(),
-          masterflight: String(row.MASTER_FLIGHT ?? row.masterFlight ?? "").trim(),
+          ufid: String(row.UFID ?? "").trim(),
+          fnumber: String(row.AIR_FLN ?? "").trim(),
           airline: String(row.AIRLINE_KOREAN ?? row.AIRLINE_ENGLISH ?? "").trim(),
           airport: String(row.AIRPORT ?? "").trim(),
+          boardingKor: String(row.BOARDING_KOR ?? "").trim(),
+          arrivedKor: String(row.ARRIVED_KOR ?? "").trim(),
           city: String(row.CITY ?? "").trim(),
           io: String(row.IO ?? "").trim(),
           flightDate: String(row.FLIGHT_DATE ?? "").trim(),
-          stime: String(row.STD ?? row.std ?? row.stime ?? "").trim(),
-          etime: String(row.ETD ?? row.etd ?? row.etime ?? "").trim(),
-          atime: String(row.ATD ?? row.atd ?? row.atime ?? "").trim(),
+          stime: String(row.STD ?? "").trim(),
+          etime: String(row.ETD ?? "").trim(),
+          gate: String(row.GATE ?? "").trim(),
           stattxt: statusText,
           isCancelled: /결항|취소|cancel/i.test(statusText)
         };
       })
       .filter((f) => {
         if (targetIo !== "ALL" && f.io !== targetIo) return false;
-        if (!allowedAirports.includes(f.airport)) return false;
+        if (allowedAirports.length > 0 && !allowedAirports.includes(f.airport)) return false;
         if (f.flightDate !== targetDate) return false;
-        if (targetArrAirport && f.city !== targetArrAirport) return false;
+        if (targetCity && f.city !== targetCity) return false;
+        if (targetFlightNumber && f.fnumber.toUpperCase() !== targetFlightNumber) return false;
+
+        const dedupKey = f.ufid || `${f.flightDate}|${f.airport}|${f.io}|${f.fnumber}|${f.stime}`;
+        if (seen.has(dedupKey)) return false;
+        seen.add(dedupKey);
         return true;
       });
 
     return res.status(200).json({
       date: targetDate,
       airports: allowedAirports,
-      fetchedRawCount: mergedRaw.length,
+      city: targetCity,
+      totalCount,
+      fetchedRawCount: allRows.length,
       flights
     });
   } catch (err) {
