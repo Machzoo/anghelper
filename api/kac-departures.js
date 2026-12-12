@@ -13,7 +13,6 @@ export default async function handler(req, res) {
     url.searchParams.set("numOfRows", "100");
     url.searchParams.set("type", "json");
 
-    // 공공데이터포털 명세의 실제 조회 파라미터명에 맞춰 필요 시 조정하세요.
     if (airport) url.searchParams.set("schAirCode", String(airport).toUpperCase());
     if (arrAirport) url.searchParams.set("schArrvAirCode", String(arrAirport).toUpperCase());
     if (date) url.searchParams.set("schDate", String(date));
@@ -40,7 +39,6 @@ export default async function handler(req, res) {
       });
     }
 
-    // 포털 응답 header 에러 체크
     const resultCode =
       data?.response?.header?.resultCode ??
       data?.header?.resultCode ??
@@ -66,22 +64,27 @@ export default async function handler(req, res) {
     const list = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
 
     const flights = list.map((row) => {
-      const statusText = String(row.rmkKor || row.status || row.stat || "");
+      const statusText = String(
+        row.RMK_KOR ?? row.rmkKor ?? row.RMK_ENG ?? row.status ?? ""
+      ).trim();
+
       return {
-        fnumber: row.airFln || row.flightId || row.fnumber || "",
-        masterflight: row.masterFlight || "",
-        stime: row.std || row.scheduleDateTime || row.stime || "",
-        etime: row.etd || row.estimatedDateTime || row.etime || "",
-        atime: row.atd || row.actualDateTime || row.atime || "",
+        fnumber: String(row.AIR_FLN ?? row.airFln ?? row.fnumber ?? "").trim(),
+        masterflight: String(row.MASTER_FLIGHT ?? row.masterFlight ?? "").trim(),
+        airline: String(row.AIRLINE_KOREAN ?? row.AIRLINE_ENGLISH ?? "").trim(),
+        airport: String(row.AIRPORT ?? "").trim(),
+        city: String(row.CITY ?? "").trim(),
+        io: String(row.IO ?? "").trim(), // "I": 도착, "O": 출발
+        flightDate: String(row.FLIGHT_DATE ?? "").trim(),
+        stime: String(row.STD ?? row.std ?? row.stime ?? "").trim(),
+        etime: String(row.ETD ?? row.etd ?? row.etime ?? "").trim(),
+        atime: String(row.ATD ?? row.atd ?? row.atime ?? "").trim(),
         stattxt: statusText,
-        isCancelled: /결항|취소|cancel/i.test(statusText) || row.cnclYn === "Y"
+        isCancelled: /결항|취소|cancel/i.test(statusText)
       };
     });
 
-    return res.status(200).json({
-      flights,
-      sampleRaw: list[0] || null
-    });
+    return res.status(200).json({ flights });
   } catch (err) {
     return res.status(500).json({ error: err.message || "KAC 조회 실패" });
   }
