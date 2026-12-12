@@ -25,85 +25,64 @@ function buildServiceKeyParam(rawKey) {
   return encodeURIComponent(trimmed);
 }
 
-function cleanTime4(val, fallback) {
-  if (val === null || val === undefined || String(val).trim() === "") {
-    return fallback;
-  }
-  const digits = String(val).replace(/\D/g, "");
+function normalizeTime4(val, fallback) {
+  const digits = String(val ?? "").replace(/\D/g, "");
   if (!digits) return fallback;
   return digits.slice(-4).padStart(4, "0");
 }
 
 module.exports = async function handler(req, res) {
-  res.setHeader("Cache-Control", "public, s-maxage=55, stale-while-revalidate=30");
+  res.setHeader("Cache-Control", "no-store");
 
   try {
     const query = req.query || {};
-    const {
-      date = "",
-      dest = "",
-      airport = "",
-      flights: flightFilter = "",
-      ioFilter = "O",
-      lineType = "I",
-      schStTime = "0000",
-      schEdTime = "2359",
-      numOfRows = "500",
-      pageNo = "1",
-      type = "json",
-      rawParams = "",
-      debug = "",
-    } = query;
-
     const keyParam = buildServiceKeyParam(process.env.KAC_API_KEY);
     if (!keyParam) {
       return res.status(500).json({ error: "Missing KAC_API_KEY", flights: [] });
     }
 
-    const searchDate = getEffectiveKacDate(date);
-    const originAirport = String(airport || "").trim().toUpperCase();
-    const targetCity = String(dest || "").trim().toUpperCase();
-    const desiredIo = String(ioFilter || "O").trim().toUpperCase();
-    const desiredLineType = String(lineType || "I").trim().toUpperCase();
+    const searchDate = getEffectiveKacDate(query.date);
+    const originAirport = String(query.airport || query.schAirCode || "")
+      .trim()
+      .toUpperCase();
+    const targetCity = String(query.dest || "").trim().toUpperCase();
+    const desiredIo = String(query.ioFilter || "ALL").trim().toUpperCase();
     const watchFlights = new Set(
-      String(flightFilter || "")
+      String(query.flights || "")
         .split(",")
         .map((s) => s.trim().toUpperCase())
         .filter(Boolean)
     );
 
+    const schLineType = String(query.schLineType || query.lineType || "I")
+      .trim()
+      .toUpperCase();
+    const schIOType = String(query.schIOType || "O").trim().toUpperCase();
+    const schStTime = normalizeTime4(query.schStTime, "0000");
+    const schEdTime = normalizeTime4(query.schEdTime, "2359");
+    const type = String(query.type || "json").trim() || "json";
+
     const qs = new URLSearchParams();
-
-    if (rawParams === "1") {
-      if (query.schLineType) qs.set("schLineType", String(query.schLineType));
-      if (query.schIOType) qs.set("schIOType", String(query.schIOType));
-      if (query.schAirCode) qs.set("schAirCode", String(query.schAirCode));
-      if (query.schStTime) qs.set("schStTime", String(query.schStTime));
-      if (query.schEdTime) qs.set("schEdTime", String(query.schEdTime));
-      if (query.numOfRows) qs.set("numOfRows", String(query.numOfRows));
-      if (query.pageNo) qs.set("pageNo", String(query.pageNo));
-      if (query.type) qs.set("type", String(query.type));
-    } else {
-      const upstreamIo = desiredIo === "ALL" ? "O" : desiredIo || "O";
-      const upstreamLine = desiredLineType === "ALL" ? "I" : desiredLineType || "I";
-
-      qs.set("schLineType", upstreamLine);
-      qs.set("schIOType", upstreamIo);
-      if (originAirport) qs.set("schAirCode", originAirport);
-      qs.set("schStTime", cleanTime4(schStTime, "0000"));
-      qs.set("schEdTime", cleanTime4(schEdTime, "2359"));
-      qs.set("type", String(type || "json"));
-      qs.set("numOfRows", String(numOfRows || "500"));
-      qs.set("pageNo", String(pageNo || "1"));
+    qs.set("schLineType", schLineType === "ALL" ? "I" : schLineType);
+    qs.set("schIOType", schIOType === "ALL" ? "O" : schIOType);
+    if (originAirport) {
+      qs.set("schAirCode", originAirport);
+    }
+    qs.set("schStTime", schStTime);
+    qs.set("schEdTime", schEdTime);
+    qs.set("type", type);
+    if (query.numOfRows) {
+      qs.set("numOfRows", String(query.numOfRows).trim());
+    }
+    if (query.pageNo) {
+      qs.set("pageNo", String(query.pageNo).trim());
     }
 
     const queryStr = qs.toString();
-    const joiner = queryStr ? `&${queryStr}` : "";
-    const endpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=${keyParam}${joiner}`;
-    const maskedEndpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=MASKED${joiner}`;
+    const endpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=${keyParam}&${queryStr}`;
+    const maskedEndpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=MASKED&${queryStr}`;
 
     const upstream = await fetch(endpoint);
-    const upstreamStatus = upstream.status;
     const bodyText = await upstream.text();
 
     let raw = null;
@@ -115,8 +94,8 @@ module.exports = async function handler(req, res) {
         searchDate,
         totalCount: 0,
         flights: [],
-        ...(debug === "1"
-          ? { maskedEndpoint, upstreamStatus, bodyPreview: bodyText.slice(0, 1000) }
+        ...(query.debug === "1"
+          ? { maskedEndpoint, upstreamStatus: upstream.status, bodyPreview: bodyText.slice(0, 800) }
           : {}),
       });
     }
@@ -130,11 +109,12 @@ module.exports = async function handler(req, res) {
         searchDate,
         totalCount: 0,
         flights: [],
-        ...(debug === "1" ? { maskedEndpoint, upstreamStatus, cmmMsgHeader } : {}),
+        ...(query.debug === "1"
+          ? { maskedEndpoint, upstreamStatus: upstream.status, cmmMsgHeader }
+          : {}),
       });
     }
 
-    const header = raw?.response?.header || {};
     const body = raw?.response?.body || {};
     const rawItems = body?.items?.item;
     const list = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
@@ -154,14 +134,12 @@ module.exports = async function handler(req, res) {
         return matchesFlight && matchesAirport && matchesCity && matchesIo;
       })
       .map((it) => {
-        const scheduledTime = cleanTime4(it.std, "");
-        const estimatedTime = cleanTime4(it.etd, "");
+        const scheduledTime = normalizeTime4(it.std, "");
+        const estimatedTime = normalizeTime4(it.etd, "");
         const remarkKor = String(it.rmkKor || "").trim();
         const remarkEng = String(it.rmkEng || "").trim().toUpperCase();
         const io = String(it.io || "").trim().toUpperCase();
-        const isDeparted =
-          remarkKor.includes("출발") ||
-          remarkEng.includes("DEPARTED");
+        const isDeparted = remarkKor.includes("출발") || remarkEng.includes("DEPARTED");
         const actualTakeoffTime = isDeparted ? estimatedTime || scheduledTime : "";
 
         return {
@@ -189,13 +167,8 @@ module.exports = async function handler(req, res) {
       searchDate,
       totalCount: Number(body?.totalCount ?? list.length),
       flights,
-      ...(debug === "1"
-        ? {
-            maskedEndpoint,
-            upstreamStatus,
-            upstreamHeader: header,
-            sampleItem: list[0] || null,
-          }
+      ...(query.debug === "1"
+        ? { maskedEndpoint, upstreamStatus: upstream.status, sampleItem: list[0] || null }
         : {}),
     });
   } catch (err) {
