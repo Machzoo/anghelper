@@ -568,14 +568,45 @@ function renderTable() {
     .join("");
 }
 
-async function fetchFlightsFromBackend() {
-  const resp = await fetch("/api/flights?city=CRK", {
+async function fetchEndpointJson(url) {
+  const resp = await fetch(url, {
     headers: { Accept: "application/json" }
   });
   if (!resp.ok) {
-    throw new Error(`HTTP ${resp.status}`);
+    throw new Error(`${url} -> HTTP ${resp.status}`);
   }
   return resp.json();
+}
+
+async function fetchFlightsFromBackend() {
+  const query = "city=CRK";
+  const [icnRes, kacRes] = await Promise.allSettled([
+    fetchEndpointJson(`/api/icn-departures?${query}`),
+    fetchEndpointJson(`/api/kac-departures?${query}`)
+  ]);
+
+  const mergedFlights = [];
+  const errors = [];
+
+  if (icnRes.status === "fulfilled") {
+    const icnList = Array.isArray(icnRes.value?.flights) ? icnRes.value.flights : [];
+    mergedFlights.push(...icnList);
+  } else {
+    errors.push(icnRes.reason?.message || "ICN 조회 실패");
+  }
+
+  if (kacRes.status === "fulfilled") {
+    const kacList = Array.isArray(kacRes.value?.flights) ? kacRes.value.flights : [];
+    mergedFlights.push(...kacList);
+  } else {
+    errors.push(kacRes.reason?.message || "KAC 조회 실패");
+  }
+
+  if (mergedFlights.length === 0 && errors.length === 2) {
+    throw new Error(errors.join(" | "));
+  }
+
+  return { flights: mergedFlights };
 }
 
 async function refreshFlights() {
