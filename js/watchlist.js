@@ -1,7 +1,7 @@
 export function isWithinWatchWindowKst(now = new Date()) {
   const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
   const hour = kst.getUTCHours();
-  // 20:00 ~ 01:59 KST (새벽 2시 전까지 6시간 구간)
+  // 20:00 ~ 01:59 KST (밤 8시 ~ 새벽 2시)
   return hour >= 20 || hour < 2;
 }
 
@@ -13,15 +13,102 @@ export function getKstDateString(now = new Date()) {
   return `${y}${m}${d}`;
 }
 
+function normalizeFlightCode(code) {
+  return String(code || "").replace(/\s+/g, "").trim().toUpperCase();
+}
+
+/**
+ * KAC와 ICN 출발편을 기본 목록으로 합치고,
+ * ADS-B 실시간 데이터(있을 경우)를 편명 기준으로 병합합니다.
+ */
+export function mergeDepartureAndAdsbFlights({
+  kacFlights = [],
+  icnFlights = [],
+  adsbFlights = [],
+  watchlist = []
+}) {
+  const byFlightCode = new Map();
+
+  // 1) KAC + ICN 출발편을 기본 목록으로 먼저 적재
+  for (const item of [...kacFlights, ...icnFlights]) {
+    const code = normalizeFlightCode(item.fnumber || item.flightNumber || item.callsign);
+    if (!code) continue;
+
+    byFlightCode.set(code, {
+      ...item,
+      fnumber: code,
+      airport: String(item.airport || "").trim().toUpperCase(),
+      city: String(item.city || "CRK").trim().toUpperCase(),
+      adsb: null,
+      isAirborne: false
+    });
+  }
+
+  // 2) ADS-B 데이터가 있으면 기존 행에 붙이거나, 목록에 없던 편도 추가
+  for (const live of Array.isArray(adsbFlights) ? adsbFlights : []) {
+    const code = normalizeFlightCode(
+      live.fnumber || live.flightNumber || live.callsign || live.flight
+    );
+    if (!code) continue;
+
+    const existing = byFlightCode.get(code) || {
+      ufid: live.ufid || `ADSB_${code}`,
+      fnumber: code,
+      airline: live.airline || "",
+      airport: String(live.airport || live.origin || "").trim().toUpperCase(),
+      boardingKor: live.boardingKor || "",
+      arrivedKor: live.arrivedKor || "클락필드/클라크필드",
+      city: String(live.city || live.destination || "CRK").trim().toUpperCase(),
+      io: "O",
+      flightDate: live.flightDate || getKstDateString(),
+      stime: live.stime || "",
+      etime: live.etime || "",
+      gate: live.gate || "",
+      stattxt: live.stattxt || "비행중",
+      isCancelled: false
+    };
+
+    const isAirborne = Boolean(
+      live.isAirborne ??
+        (typeof live.lat === "number" && typeof live.lon === "number")
+    );
+
+    byFlightCode.set(code, {
+      ...existing,
+      airport: existing.airport || String(live.airport || live.origin || "").trim().toUpperCase(),
+      city: existing.city || String(live.city || live.destination || "CRK").trim().toUpperCase(),
+      stattxt: live.stattxt || (isAirborne ? "비행중" : existing.stattxt),
+      adsb: live,
+      isAirborne
+    });
+  }
+
+  let list = Array.from(byFlightCode.values());
+
+  // 3) watchlist가 지정된 경우에만 필터링 (비어 있으면 전체 유지)
+  if (Array.isArray(watchlist) && watchlist.length > 0) {
+    const allowed = new Set(watchlist.map(normalizeFlightCode).filter(Boolean));
+    list = list.filter((f) => allowed.has(normalizeFlightCode(f.fnumber)));
+  }
+
+  list.sort((a, b) => String(a.stime || "").localeCompare(String(b.stime || "")));
+  return list;
+}
+
+/**
+ * KAC, ICN, 그리고 선택적 ADS-B 조회 함수를 받아 통합 목록을 반환합니다.
+ * fetchAdsb가 없거나 실패해도 KAC/ICN 목록은 그대로 반환됩니다.
+ */
 export async function fetchConsolidatedFlights({
   date = getKstDateString(),
   city = "CRK",
-  watchlist = []
+  watchlist = [],
+  fetchAdsb = null
 }) {
   const kacUrl = `/api/kac-departures?date=${encodeURIComponent(date)}&city=${encodeURIComponent(city)}&io=O`;
   const icnUrl = `/api/icn-departures?date=${encodeURIComponent(date)}&city=${encodeURIComponent(city)}`;
 
-  const [kacSettled, icnSettled] = await Promise.allSettled([
+  const requests = [
     fetch(kacUrl).then(async (res) => {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "KAC 조회 오류");
@@ -32,7 +119,13 @@ export async function fetchConsolidatedFlights({
       if (!res.ok) throw new Error(data?.error || "ICN 조회 오류");
       return data;
     })
-  ]);
+  ];
+
+  if (typeof fetchAdsb === "function") {
+    requests.push(Promise.resolve().then(() => fetchAdsb({ date, city, watchlist })));
+  }
+
+  const [kacSettled, icnSettled, adsbSettled] = await Promise.allSettled(requests);
 
   const kacFlights =
     kacSettled.status === "fulfilled" && Array.isArray(kacSettled.value?.flights)
@@ -44,28 +137,19 @@ export async function fetchConsolidatedFlights({
       ? icnSettled.value.flights
       : [];
 
-  const mergedMap = new Map();
-  for (const flight of [...kacFlights, ...icnFlights]) {
-    const key =
-      flight.ufid ||
-      `${flight.flightDate || date}|${flight.airport}|${flight.fnumber}|${flight.stime}`;
-    if (!mergedMap.has(key)) {
-      mergedMap.set(key, flight);
-    }
-  }
+  const adsbRaw = adsbSettled?.status === "fulfilled" ? adsbSettled.value : [];
+  const adsbFlights = Array.isArray(adsbRaw)
+    ? adsbRaw
+    : Array.isArray(adsbRaw?.flights)
+      ? adsbRaw.flights
+      : [];
 
-  let flights = Array.from(mergedMap.values());
-
-  if (Array.isArray(watchlist) && watchlist.length > 0) {
-    const allowed = new Set(
-      watchlist.map((code) => String(code).trim().toUpperCase())
-    );
-    flights = flights.filter((f) =>
-      allowed.has(String(f.fnumber || "").trim().toUpperCase())
-    );
-  }
-
-  flights.sort((a, b) => String(a.stime || "").localeCompare(String(b.stime || "")));
+  const flights = mergeDepartureAndAdsbFlights({
+    kacFlights,
+    icnFlights,
+    adsbFlights,
+    watchlist
+  });
 
   return {
     date,
@@ -73,7 +157,8 @@ export async function fetchConsolidatedFlights({
     flights,
     errors: {
       kac: kacSettled.status === "rejected" ? kacSettled.reason?.message : null,
-      icn: icnSettled.status === "rejected" ? icnSettled.reason?.message : null
+      icn: icnSettled.status === "rejected" ? icnSettled.reason?.message : null,
+      adsb: adsbSettled?.status === "rejected" ? adsbSettled.reason?.message : null
     }
   };
 }
@@ -81,6 +166,7 @@ export async function fetchConsolidatedFlights({
 export function startWatchlistPolling({
   city = "CRK",
   watchlist = [],
+  fetchAdsb = null,
   intervalMs = 60_000,
   onUpdate,
   onSkip
@@ -101,7 +187,8 @@ export function startWatchlistPolling({
     const result = await fetchConsolidatedFlights({
       date: getKstDateString(),
       city,
-      watchlist
+      watchlist,
+      fetchAdsb
     });
 
     if (typeof onUpdate === "function") {
