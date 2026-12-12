@@ -7,18 +7,16 @@ export default async function handler(req, res) {
   }
 
   try {
-    // 필요 시 공공데이터포털 오퍼레이션 경로(예: `${baseUrl}/...`)로 맞춰주세요.
-    const baseUrl = "https://apis.data.go.kr/B551178/flight-status";
-    const url = new URL(baseUrl);
-
+    const url = new URL("https://apis.data.go.kr/B551178/flight-status/detail");
     url.searchParams.set("serviceKey", serviceKey);
-    url.searchParams.set("schAirCode", String(airport).toUpperCase());
-    url.searchParams.set("schArrvAirCode", String(arrAirport).toUpperCase());
-    if (date) url.searchParams.set("schDate", String(date));
-    url.searchParams.set("numOfRows", "100");
     url.searchParams.set("pageNo", "1");
-    url.searchParams.set("returnType", "json");
-    url.searchParams.set("_type", "json");
+    url.searchParams.set("numOfRows", "100");
+    url.searchParams.set("type", "json");
+
+    // 공공데이터포털 명세의 실제 조회 파라미터명에 맞춰 필요 시 조정하세요.
+    if (airport) url.searchParams.set("schAirCode", String(airport).toUpperCase());
+    if (arrAirport) url.searchParams.set("schArrvAirCode", String(arrAirport).toUpperCase());
+    if (date) url.searchParams.set("schDate", String(date));
 
     const apiRes = await fetch(url.toString());
     const rawText = await apiRes.text();
@@ -26,7 +24,8 @@ export default async function handler(req, res) {
     if (!apiRes.ok) {
       return res.status(apiRes.status).json({
         error: `KAC API HTTP ${apiRes.status}`,
-        detail: rawText.slice(0, 300)
+        requestUrl: url.toString().replace(serviceKey, "REDACTED"),
+        detail: rawText.slice(0, 500)
       });
     }
 
@@ -35,8 +34,27 @@ export default async function handler(req, res) {
       data = JSON.parse(rawText);
     } catch {
       return res.status(502).json({
-        error: "JSON 파싱 실패 (XML 또는 포털 응답 포맷 확인 필요)",
-        detail: rawText.slice(0, 300)
+        error: "JSON 파싱 실패 (XML 또는 기타 응답 확인 필요)",
+        requestUrl: url.toString().replace(serviceKey, "REDACTED"),
+        detail: rawText.slice(0, 500)
+      });
+    }
+
+    // 포털 응답 header 에러 체크
+    const resultCode =
+      data?.response?.header?.resultCode ??
+      data?.header?.resultCode ??
+      null;
+    const resultMsg =
+      data?.response?.header?.resultMsg ??
+      data?.header?.resultMsg ??
+      "";
+
+    if (resultCode && String(resultCode) !== "00" && String(resultCode) !== "0") {
+      return res.status(502).json({
+        error: `KAC API 오류 (${resultCode})`,
+        message: resultMsg,
+        raw: data
       });
     }
 
@@ -60,7 +78,10 @@ export default async function handler(req, res) {
       };
     });
 
-    return res.status(200).json({ flights });
+    return res.status(200).json({
+      flights,
+      sampleRaw: list[0] || null
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message || "KAC 조회 실패" });
   }
