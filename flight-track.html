@@ -523,7 +523,7 @@
       const actual = formatTimeHhMm(actualTakeoffRaw);
 
       if (actual) {
-        const prevBase = (revised && revised !== scheduled ? revised : scheduled);
+        const prevBase = revised && revised !== scheduled ? revised : scheduled;
         const strikeHtml = prevBase && prevBase !== actual
           ? `<span class="time-scheduled-strike">${prevBase}</span>`
           : "";
