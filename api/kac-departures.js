@@ -22,45 +22,31 @@ export default async function handler(req, res) {
     if (date) params.set("searchday", String(date));
     if (origin) params.set("airport_code", origin);
 
-    // Decoding 키(+, /, =, % 미포함)면 1회 인코딩, 이미 인코딩된 키면 그대로 사용
     const isAlreadyEncoded = /%[0-9A-Fa-f]{2}/.test(rawKey);
     const hasPlainSpecials = /[+/=]/.test(rawKey);
     const keyParam =
       !isAlreadyEncoded && hasPlainSpecials ? encodeURIComponent(rawKey) : rawKey;
 
-    const baseUrl = "https://apis.data.go.kr/B551178/flight-status";
-    const endpoints = [
-      `${baseUrl}?serviceKey=${keyParam}&${params.toString()}`,
-      `${baseUrl}/arrival?serviceKey=${keyParam}&${params.toString()}`,
-    ];
+    const endpoint = `https://apis.data.go.kr/B551178/flight-status/arrival?serviceKey=${keyParam}&${params.toString()}`;
 
-    let raw = null;
-    let lastStatus = 502;
-    let lastDetail = "";
+    const upstream = await fetch(endpoint);
+    const bodyText = await upstream.text();
 
-    for (const endpoint of endpoints) {
-      const upstream = await fetch(endpoint);
-      const bodyText = await upstream.text();
-      lastStatus = upstream.status;
-      lastDetail = bodyText.slice(0, 300);
-
-      if (!upstream.ok) continue;
-
-      try {
-        const parsed = JSON.parse(bodyText);
-        if (parsed?.response?.body) {
-          raw = parsed;
-          break;
-        }
-      } catch {
-        // JSON 파싱 실패 시 다음 엔드포인트 시도
-      }
+    if (!upstream.ok) {
+      return res.status(502).json({
+        error: `KAC upstream status ${upstream.status}`,
+        detail: bodyText.slice(0, 300),
+        flights: [],
+      });
     }
 
-    if (!raw) {
+    let raw;
+    try {
+      raw = JSON.parse(bodyText);
+    } catch {
       return res.status(502).json({
-        error: `KAC upstream status ${lastStatus}`,
-        detail: lastDetail,
+        error: "KAC non-JSON response",
+        detail: bodyText.slice(0, 300),
         flights: [],
       });
     }
