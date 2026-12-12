@@ -158,6 +158,8 @@ export default async function handler(req, res) {
       flights,
       ...(debug === "1"
         ? {
+            rawKeys: raw && typeof raw === "object" ? Object.keys(raw) : [],
+            rawSample: raw,
             upstreamHeader: header,
             upstreamTotalCount: body?.totalCount ?? null,
             sampleItem: list[0] || null,
