@@ -1,213 +1,171 @@
-export function isWithinWatchWindowKst(now = new Date()) {
-  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  const hour = kst.getUTCHours();
-  // 20:00 ~ 01:59 KST (밤 8시 ~ 새벽 2시)
-  return hour >= 20 || hour < 2;
-}
+const CACHE_TTL_MS = 2 * 60 * 1000; // 초기 빠른 표시용 캐시 유효시간(2분)
+const CACHE_KEY_PREFIX = "crk_night_watchlist_v1_";
+
+// 야간 출발 시간대 기준(기본 18:00 ~ 23:59, 필요 시 분 단위로 수정 가능)
+export const NIGHT_DEPARTURE_WINDOW = {
+  startMinutes: 18 * 60, // 18:00
+  endMinutes: 23 * 60 + 59 // 23:59
+};
 
 export function getKstDateString(now = new Date()) {
   const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  const y = kst.getUTCFullYear();
-  const m = String(kst.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(kst.getUTCDate()).padStart(2, "0");
-  return `${y}${m}${d}`;
+  const yyyy = kst.getUTCFullYear();
+  const mm = String(kst.getUTCMonth() + 1).padStart(2, "0");
+  const dd = String(kst.getUTCDate()).padStart(2, "0");
+  return `${yyyy}${mm}${dd}`;
 }
 
-function normalizeFlightCode(code) {
-  const clean = String(code || "").replace(/\s+/g, "").trim().toUpperCase();
-  const match = /^([A-Z0-9]{2,3})0+(\d+)$/.exec(clean);
-  return match ? `${match[1]}${match[2]}` : clean;
+function parseHhMmToMinutes(raw) {
+  if (!raw) return null;
+  const str = String(raw).trim();
+  const colon = /(\d{1,2}):(\d{2})/.exec(str);
+  if (colon) {
+    return Number(colon[1]) * 60 + Number(colon[2]);
+  }
+  const digits = str.replace(/\D/g, "");
+  if (digits.length >= 4) {
+    const tail = digits.slice(-4);
+    const hh = Number(tail.slice(0, 2));
+    const mm = Number(tail.slice(2, 4));
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return hh * 60 + mm;
+    }
+  }
+  return null;
 }
 
-/**
- * KAC와 ICN 출발편을 기본 목록으로 합치고,
- * ADS-B 실시간 데이터(있을 경우)를 편명 기준으로 병합합니다.
- */
-export function mergeDepartureAndAdsbFlights({
-  kacFlights = [],
-  icnFlights = [],
-  adsbFlights = [],
-  watchlist = []
-}) {
-  const byFlightCode = new Map();
-
-  // 1) KAC + ICN 출발편을 기본 목록으로 먼저 적재
-  for (const item of [...kacFlights, ...icnFlights]) {
-    const code = normalizeFlightCode(
-      item.fnumber || item.flightId || item.flightNumber || item.callsign
-    );
-    if (!code) continue;
-
-    byFlightCode.set(code, {
-      ...item,
-      fnumber: code,
-      airport: String(item.airport || "").trim().toUpperCase(),
-      city: String(item.city || item.airportCode || "CRK").trim().toUpperCase(),
-      stime: String(item.stime || item.scheduleDateTime || "").trim(),
-      etime: String(item.etime || item.estimatedDateTime || "").trim(),
-      stattxt: String(item.stattxt || item.remark || "").trim(),
-      adsb: null,
-      isAirborne: false
-    });
+export function isNightDepartureTime(rawTime, windowCfg = NIGHT_DEPARTURE_WINDOW) {
+  const mins = parseHhMmToMinutes(rawTime);
+  if (mins === null) return true; // 시각 파싱 불가 시 누락 방지를 위해 통과
+  if (windowCfg.startMinutes <= windowCfg.endMinutes) {
+    return mins >= windowCfg.startMinutes && mins <= windowCfg.endMinutes;
   }
+  // 자정을 걸치는 구간(예: 21:00 ~ 03:00) 지원
+  return mins >= windowCfg.startMinutes || mins <= windowCfg.endMinutes;
+}
 
-  // 2) ADS-B 데이터가 있으면 기존 행에 붙이거나, 목록에 없던 편도 추가
-  for (const live of Array.isArray(adsbFlights) ? adsbFlights : []) {
-    const code = normalizeFlightCode(
-      live.fnumber || live.flightId || live.flightNumber || live.callsign || live.flight
-    );
-    if (!code) continue;
+function normalizeCode(code) {
+  return String(code || "").replace(/\s+/g, "").trim().toUpperCase();
+}
 
-    const existing = byFlightCode.get(code) || {
-      ufid: live.ufid || `ADSB_${code}`,
-      fnumber: code,
-      airline: live.airline || "",
-      airport: String(live.airport || live.origin || "").trim().toUpperCase(),
-      boardingKor: live.boardingKor || "",
-      arrivedKor: live.arrivedKor || "클락필드/클라크필드",
-      city: String(live.city || live.airportCode || live.destination || "CRK").trim().toUpperCase(),
-      io: "O",
-      flightDate: live.flightDate || getKstDateString(),
-      stime: live.stime || live.scheduleDateTime || "",
-      etime: live.etime || live.estimatedDateTime || "",
-      gate: live.gate || live.gatenumber || "",
-      stattxt: live.stattxt || live.remark || "비행중",
-      isCancelled: false
-    };
+function canonicalCode(code) {
+  const clean = normalizeCode(code);
+  const m = /^([A-Z0-9]{2,3})0+(\d+)$/.exec(clean);
+  return m ? `${m[1]}${m[2]}` : clean;
+}
 
-    const isAirborne = Boolean(
-      live.isAirborne ??
-        (typeof live.lat === "number" && typeof live.lon === "number")
-    );
-
-    byFlightCode.set(code, {
-      ...existing,
-      airport: existing.airport || String(live.airport || live.origin || "").trim().toUpperCase(),
-      city: existing.city || String(live.city || live.airportCode || live.destination || "CRK").trim().toUpperCase(),
-      stattxt: live.stattxt || live.remark || (isAirborne ? "비행중" : existing.stattxt),
-      adsb: live,
-      isAirborne
-    });
+export function readCachedFlights(dateStr, city = "CRK") {
+  try {
+    const raw = sessionStorage.getItem(`${CACHE_KEY_PREFIX}${dateStr}_${city}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.flights)) return null;
+    if (Date.now() - parsed.savedAt > CACHE_TTL_MS) return null;
+    return parsed.flights;
+  } catch {
+    return null;
   }
+}
 
-  let list = Array.from(byFlightCode.values());
-
-  // 3) watchlist가 지정된 경우에만 필터링 (비어 있으면 전체 유지)
-  if (Array.isArray(watchlist) && watchlist.length > 0) {
-    const allowed = new Set(watchlist.map(normalizeFlightCode).filter(Boolean));
-    list = list.filter((f) => allowed.has(normalizeFlightCode(f.fnumber)));
+export function writeCachedFlights(dateStr, city = "CRK", flights = []) {
+  try {
+    sessionStorage.setItem(
+      `${CACHE_KEY_PREFIX}${dateStr}_${city}`,
+      JSON.stringify({ savedAt: Date.now(), flights })
+    );
+  } catch {
+    // 스토리지 용량 초과 등 무시
   }
-
-  list.sort((a, b) => String(a.stime || "").localeCompare(String(b.stime || "")));
-  return list;
 }
 
 /**
- * KAC, ICN, 그리고 선택적 ADS-B 조회 함수를 받아 통합 목록을 반환합니다.
- * fetchAdsb가 없거나 실패해도 KAC/ICN 목록은 그대로 반환됩니다.
+ * 대량 출발 목록(수천 건)에서 CRK행·대상편·야간 시간대만 빠르게 추려 반환
+ * 실제 프로젝트의 프록시/API 엔드포인트(/api/flights 등)에 맞게 endpoint만 조정하세요.
  */
 export async function fetchConsolidatedFlights({
-  date = getKstDateString(),
+  date,
   city = "CRK",
   watchlist = [],
-  fetchAdsb = null
+  endpoint = "/api/flights"
 }) {
-  const kacUrl = `/api/kac-departures?date=${encodeURIComponent(date)}&city=${encodeURIComponent(city)}&io=O`;
-  const icnUrl = `/api/icn-departures?date=${encodeURIComponent(date)}&city=${encodeURIComponent(city)}`;
+  const targetSet = new Set((watchlist || []).map(canonicalCode));
+  const allowedOrigins = new Set(["ICN", "PUS", "CJJ"]);
 
-  const requests = [
-    fetch(kacUrl).then(async (res) => {
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "KAC 조회 오류");
-      return data;
-    }),
-    fetch(icnUrl).then(async (res) => {
-      const data = await res.json();
-      if (!res.ok) throw new Error(data?.error || "ICN 조회 오류");
-      return data;
-    })
-  ];
+  const url = new URL(endpoint, window.location.origin);
+  if (date) url.searchParams.set("date", date);
+  if (city) url.searchParams.set("city", city);
+  url.searchParams.set("timeWindow", "night");
 
-  if (typeof fetchAdsb === "function") {
-    requests.push(Promise.resolve().then(() => fetchAdsb({ date, city, watchlist })));
+  const response = await fetch(url.toString(), { cache: "no-store" });
+  if (!response.ok) {
+    throw new Error(`HTTP ${response.status}`);
   }
 
-  const [kacSettled, icnSettled, adsbSettled] = await Promise.allSettled(requests);
-
-  const kacFlights =
-    kacSettled.status === "fulfilled" && Array.isArray(kacSettled.value?.flights)
-      ? kacSettled.value.flights
+  const payload = await response.json();
+  const rawList = Array.isArray(payload)
+    ? payload
+    : Array.isArray(payload?.flights)
+      ? payload.flights
       : [];
 
-  const icnFlights =
-    icnSettled.status === "fulfilled" && Array.isArray(icnSettled.value?.flights)
-      ? icnSettled.value.flights
-      : [];
+  // 5,000건 중 야간 + CRK/대상편/주요 출발공항만 1차 경량 필터링
+  const filtered = [];
+  for (let i = 0; i < rawList.length; i += 1) {
+    const row = rawList[i];
+    if (!row || typeof row !== "object") continue;
 
-  const adsbRaw = adsbSettled?.status === "fulfilled" ? adsbSettled.value : [];
-  const adsbFlights = Array.isArray(adsbRaw)
-    ? adsbRaw
-    : Array.isArray(adsbRaw?.flights)
-      ? adsbRaw.flights
-      : [];
+    const codeCanon = canonicalCode(row.fnumber || row.flightId || row.code || "");
+    const origin = normalizeCode(row.airport || row.originCode || "");
+    const dest = normalizeCode(row.city || row.airportCode || row.destCode || "");
+    const schedRaw = row.stime || row.scheduleDateTime || row.takeoffTime || "";
 
-  const flights = mergeDepartureAndAdsbFlights({
-    kacFlights,
-    icnFlights,
-    adsbFlights,
-    watchlist
-  });
+    const matchesWatchlist = targetSet.size === 0 || targetSet.has(codeCanon);
+    const matchesRoute = dest === normalizeCode(city) || allowedOrigins.has(origin);
+    const matchesNight = isNightDepartureTime(schedRaw);
 
-  return {
-    date,
-    city,
-    flights,
-    errors: {
-      kac: kacSettled.status === "rejected" ? kacSettled.reason?.message : null,
-      icn: icnSettled.status === "rejected" ? icnSettled.reason?.message : null,
-      adsb: adsbSettled?.status === "rejected" ? adsbSettled.reason?.message : null
+    if (matchesWatchlist && matchesRoute && matchesNight) {
+      filtered.push(row);
     }
-  };
+  }
+
+  if (date) {
+    writeCachedFlights(date, city, filtered);
+  }
+
+  return { flights: filtered };
 }
 
-export function startWatchlistPolling({
-  city = "CRK",
-  watchlist = [],
-  fetchAdsb = null,
-  intervalMs = 60_000,
-  onUpdate,
-  onSkip
-}) {
-  let timerId = null;
-  let stopped = false;
+/**
+ * 콜사인 기준 무료 ADS-B 보조 조회(/api/adsb-landing)
+ * 착륙/저고도/접근 신호가 잡히면 true 반환, 신호 없음/오류 시 false 반환
+ */
+export async function checkAdsbLandingSignal(callsign, endpoint = "/api/adsb-landing") {
+  const cleanCallsign = normalizeCode(callsign);
+  if (!cleanCallsign) return false;
 
-  async function tick() {
-    if (stopped) return;
+  try {
+    const url = new URL(endpoint, window.location.origin);
+    url.searchParams.set("callsign", cleanCallsign);
 
-    if (!isWithinWatchWindowKst()) {
-      if (typeof onSkip === "function") {
-        onSkip({ reason: "OUTSIDE_WINDOW_20_TO_02_KST", checkedAt: new Date().toISOString() });
+    const res = await fetch(url.toString(), { cache: "no-store" });
+    if (!res.ok) return false;
+
+    const data = await res.json();
+    if (typeof data?.landed === "boolean") return data.landed;
+    if (typeof data?.nearLanding === "boolean") return data.nearLanding;
+
+    // ac 배열 형태 응답 방어 처리
+    const ac = Array.isArray(data?.ac) ? data.ac[0] : null;
+    if (ac) {
+      const altBaro = Number(ac.alt_baro ?? ac.alt_geom ?? NaN);
+      const groundSpeed = Number(ac.gs ?? NaN);
+      if (Number.isFinite(altBaro) && altBaro <= 2500) return true;
+      if (Number.isFinite(groundSpeed) && groundSpeed < 90 && Number.isFinite(altBaro) && altBaro < 5000) {
+        return true;
       }
-      return;
     }
-
-    const result = await fetchConsolidatedFlights({
-      date: getKstDateString(),
-      city,
-      watchlist,
-      fetchAdsb
-    });
-
-    if (typeof onUpdate === "function") {
-      onUpdate(result);
-    }
+    return false;
+  } catch {
+    return false;
   }
-
-  tick();
-  timerId = setInterval(tick, intervalMs);
-
-  return () => {
-    stopped = true;
-    if (timerId) clearInterval(timerId);
-  };
 }
