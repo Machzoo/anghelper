@@ -14,6 +14,12 @@ const tbody = document.getElementById("watchlistBody");
 const refreshBtn = document.getElementById("refreshFlightsBtn");
 const refreshStatusText = document.getElementById("refreshStatusText");
 
+const REGION_ORDER = {
+  ICN: 1,
+  PUS: 2,
+  CJJ: 3
+};
+
 function normalizeCode(code) {
   return String(code || "").replace(/\s+/g, "").trim().toUpperCase();
 }
@@ -73,6 +79,25 @@ function formatTimeHhMm(raw) {
   }
 
   return "";
+}
+
+function timeToMinutes(hhmm) {
+  const formatted = formatTimeHhMm(hhmm);
+  if (!formatted) return Number.MAX_SAFE_INTEGER;
+  const [hh, mm] = formatted.split(":").map(Number);
+  return hh * 60 + mm;
+}
+
+function resolveRegionGroup(originCode, meta) {
+  const code = String(originCode || "").trim().toUpperCase();
+  if (code === "ICN" || code === "PUS" || code === "CJJ") {
+    return code;
+  }
+  const metaGroup = String(meta?.regionGroup || meta?.originCode || "").trim().toUpperCase();
+  if (metaGroup === "ICN" || metaGroup === "PUS" || metaGroup === "CJJ") {
+    return metaGroup;
+  }
+  return "OTHER";
 }
 
 function getStatusText(flightObj) {
@@ -137,6 +162,21 @@ function syncCodeshareFlights(items) {
   }
 
   return items;
+}
+
+function sortFlightsForDisplay(items) {
+  return [...items].sort((a, b) => {
+    const rankA = REGION_ORDER[a.regionGroup] ?? 99;
+    const rankB = REGION_ORDER[b.regionGroup] ?? 99;
+    if (rankA !== rankB) return rankA - rankB;
+
+    if (a.regionGroup === "ICN" && b.regionGroup === "ICN") {
+      const timeDiff = timeToMinutes(a.takeoffTime) - timeToMinutes(b.takeoffTime);
+      if (timeDiff !== 0) return timeDiff;
+    }
+
+    return TARGET_CODES.indexOf(a.code) - TARGET_CODES.indexOf(b.code);
+  });
 }
 
 function renderTakeoffTimeHtml(item) {
@@ -286,6 +326,7 @@ async function refreshDepartureTimes() {
         formatTimeHhMm(matched.stime || matched.scheduleDateTime) ||
         meta.defaultScheduled ||
         "";
+      const regionGroup = resolveRegionGroup(originCode, meta);
 
       matchedItems.push({
         code: targetCode,
@@ -303,11 +344,12 @@ async function refreshDepartureTimes() {
         revisedTakeoffTime: revised,
         actualTakeoffTime: actual,
         statusText: getStatusText(matched),
-        regionGroup: originCode === "ICN" ? "ICN" : (meta.regionGroup || "KAC")
+        regionGroup
       });
     }
 
-    activeFlights = syncCodeshareFlights(matchedItems);
+    const syncedItems = syncCodeshareFlights(matchedItems);
+    activeFlights = sortFlightsForDisplay(syncedItems);
     renderTable();
     refreshStatusText.textContent = `갱신: ${formatClockWithSeconds(Date.now())}`;
   } catch (err) {
