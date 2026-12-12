@@ -141,27 +141,88 @@ function extractRevisedTakeoffTime(flightObj, actualTakeoff) {
   return formatted;
 }
 
-function syncCodeshareFlights(items) {
-  const byCanonical = new Map(items.map((item) => [canonicalFlightCode(item.code), item]));
+/**
+ * CODESHARE_GROUPS에 정의된 그룹을 기준으로 조회된 편명들을 하나의 묶음 행으로 합칩니다.
+ * 그룹 내 첫 번째로 등장하는(또는 운항사 기준 선행) 편명을 대표 정보로 사용합니다.
+ */
+function groupCodeshareRows(items) {
+  const consumedCanonicals = new Set();
+  const grouped = [];
 
-  for (const group of CODESHARE_GROUPS) {
-    const members = group.map((c) => byCanonical.get(canonicalFlightCode(c))).filter(Boolean);
-    if (members.length < 2) continue;
+  for (const item of items) {
+    const canon = canonicalFlightCode(item.code);
+    if (consumedCanonicals.has(canon)) continue;
 
-    const scheduled = members.find((m) => m.takeoffTime)?.takeoffTime || "";
-    const revised = members.find((m) => m.revisedTakeoffTime)?.revisedTakeoffTime || "";
-    const actual = members.find((m) => m.actualTakeoffTime)?.actualTakeoffTime || "";
-    const statusText = members.find((m) => m.statusText)?.statusText || "";
+    const matchingGroup = (CODESHARE_GROUPS || []).find((group) =>
+      group.some((memberCode) => canonicalFlightCode(memberCode) === canon)
+    );
+
+    if (!matchingGroup) {
+      consumedCanonicals.add(canon);
+      grouped.push({
+        ...item,
+        codes: [item.code],
+        airlines: [
+          {
+            code: item.code,
+            airline: item.airline,
+            logoKey: item.logoKey
+          }
+        ]
+      });
+      continue;
+    }
+
+    const groupCanonSet = new Set(matchingGroup.map(canonicalFlightCode));
+    const members = items.filter((candidate) =>
+      groupCanonSet.has(canonicalFlightCode(candidate.code))
+    );
+
+    // CODESHARE_GROUPS에 적힌 순서대로 정렬하되, 실제 매칭된 멤버만 포함
+    members.sort((a, b) => {
+      const idxA = matchingGroup.findIndex(
+        (c) => canonicalFlightCode(c) === canonicalFlightCode(a.code)
+      );
+      const idxB = matchingGroup.findIndex(
+        (c) => canonicalFlightCode(c) === canonicalFlightCode(b.code)
+      );
+      return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
+    });
 
     for (const m of members) {
-      if (scheduled) m.takeoffTime = scheduled;
-      if (revised) m.revisedTakeoffTime = revised;
-      if (actual) m.actualTakeoffTime = actual;
-      if (statusText) m.statusText = statusText;
+      consumedCanonicals.add(canonicalFlightCode(m.code));
     }
+
+    const lead = members[0] || item;
+    const scheduled = members.find((m) => m.takeoffTime)?.takeoffTime || lead.takeoffTime || "";
+    const revised =
+      members.find((m) => m.revisedTakeoffTime)?.revisedTakeoffTime ||
+      lead.revisedTakeoffTime ||
+      "";
+    const actual =
+      members.find((m) => m.actualTakeoffTime)?.actualTakeoffTime ||
+      lead.actualTakeoffTime ||
+      "";
+    const statusText =
+      members.find((m) => m.statusText)?.statusText || lead.statusText || "";
+
+    grouped.push({
+      ...lead,
+      code: members.map((m) => m.code).join(" / "),
+      codes: members.map((m) => m.code),
+      airlines: members.map((m) => ({
+        code: m.code,
+        airline: m.airline,
+        logoKey: m.logoKey
+      })),
+      takeoffTime: scheduled,
+      revisedTakeoffTime: revised,
+      actualTakeoffTime: actual,
+      statusText
+    });
   }
 
-  return items;
+  return grouped;
 }
 
 function sortFlightsForDisplay(items) {
@@ -175,7 +236,15 @@ function sortFlightsForDisplay(items) {
       if (timeDiff !== 0) return timeDiff;
     }
 
-    return TARGET_CODES.indexOf(a.code) - TARGET_CODES.indexOf(b.code);
+    const firstA = a.codes?.[0] || a.code;
+    const firstB = b.codes?.[0] || b.code;
+    const idxA = TARGET_CODES.findIndex(
+      (c) => canonicalFlightCode(c) === canonicalFlightCode(firstA)
+    );
+    const idxB = TARGET_CODES.findIndex(
+      (c) => canonicalFlightCode(c) === canonicalFlightCode(firstB)
+    );
+    return (idxA === -1 ? 999 : idxA) - (idxB === -1 ? 999 : idxB);
   });
 }
 
@@ -225,11 +294,23 @@ function renderStatusBadgeHtml(item) {
 }
 
 function renderAirlineCellHtml(item) {
-  const mark = AIRLINE_MARKS[item.logoKey] || "";
+  const list = Array.isArray(item.airlines) && item.airlines.length > 0
+    ? item.airlines
+    : [{ code: item.code, airline: item.airline, logoKey: item.logoKey }];
+
+  const parts = list.map((entry) => {
+    const mark = AIRLINE_MARKS[entry.logoKey] || "";
+    return `
+      <span class="airline-banner">
+        ${mark}
+        <span>${entry.airline}</span>
+      </span>
+    `;
+  });
+
   return `
-    <div class="airline-banner">
-      ${mark}
-      <span>${item.airline}</span>
+    <div style="display:inline-flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;">
+      ${parts.join(`<span style="font-weight:800;color:#64748b;">/</span>`)}
     </div>
   `;
 }
@@ -348,8 +429,8 @@ async function refreshDepartureTimes() {
       });
     }
 
-    const syncedItems = syncCodeshareFlights(matchedItems);
-    activeFlights = sortFlightsForDisplay(syncedItems);
+    const groupedItems = groupCodeshareRows(matchedItems);
+    activeFlights = sortFlightsForDisplay(groupedItems);
     renderTable();
     refreshStatusText.textContent = `갱신: ${formatClockWithSeconds(Date.now())}`;
   } catch (err) {
