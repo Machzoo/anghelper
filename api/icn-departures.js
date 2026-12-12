@@ -1,5 +1,4 @@
 export default async function handler(req, res) {
-  // 20:00~24:00 1분 주기, 그 외 10분 주기에 맞춰 엣지 캐시 TTL 설정
   res.setHeader("Cache-Control", "public, s-maxage=55, stale-while-revalidate=30");
 
   try {
@@ -9,29 +8,82 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: "Missing ICN_API_KEY", flights: [] });
     }
 
-    const url = new URL(
-      "https://apis.data.go.kr/B551177/statusOfPassengerFlightsDSOdp/getPassengerDeparturesDSOdp"
-    );
-    url.searchParams.set("serviceKey", serviceKey);
-    url.searchParams.set("type", "json");
-    if (date) url.searchParams.set("searchDate", date);
-
-    const upstream = await fetch(url.toString());
-    if (!upstream.ok) {
-      return res.status(502).json({ error: "ICN upstream error", flights: [] });
+    const baseUrl = "https://apis.data.go.kr/B551177/StatusOfPassengerFlightsDeOdp";
+    const params = new URLSearchParams({
+      type: "json",
+      from_time: "0000",
+      to_time: "2400",
+      airport_code: String(dest || "CRK").toUpperCase(),
+      numOfRows: "100",
+      pageNo: "1",
+    });
+    if (date) {
+      params.set("searchday", String(date));
     }
 
-    const raw = await upstream.json();
-    const items = raw?.response?.body?.items || [];
+    const decodedOrRawKey = (() => {
+      try {
+        return decodeURIComponent(serviceKey);
+      } catch {
+        return serviceKey;
+      }
+    })();
 
-    const flights = items
-      .filter((it) => String(it.airportCode || it.airport || "").toUpperCase() === String(dest).toUpperCase())
-      .map((it) => ({
-        flightNumber: String(it.flightId || "").trim().toUpperCase(),
-        scheduledTime: String(it.scheduleDateTime || "").slice(-4),
-        estimatedTime: String(it.estimatedDateTime || "").slice(-4),
-        actualTakeoffTime: String(it.actualDateTime || "").slice(-4),
-      }));
+    const candidates = [
+      `${baseUrl}/getPassengerDeparturesDeOdp?serviceKey=${encodeURIComponent(decodedOrRawKey)}&${params.toString()}`,
+      `${baseUrl}?serviceKey=${encodeURIComponent(decodedOrRawKey)}&${params.toString()}`,
+    ];
+
+    let raw = null;
+    for (const endpoint of candidates) {
+      const upstream = await fetch(endpoint);
+      if (!upstream.ok) continue;
+      const text = await upstream.text();
+      try {
+        const parsed = JSON.parse(text);
+        if (parsed?.response?.body) {
+          raw = parsed;
+          break;
+        }
+      } catch {
+        // JSON이 아니면 다음 후보 시도
+      }
+    }
+
+    if (!raw) {
+      return res.status(502).json({ error: "ICN upstream error or non-JSON response", flights: [] });
+    }
+
+    const rawItems = raw?.response?.body?.items;
+    const list = Array.isArray(rawItems)
+      ? rawItems
+      : Array.isArray(rawItems?.item)
+        ? rawItems.item
+        : rawItems?.item
+          ? [rawItems.item]
+          : [];
+
+    const flights = list
+      .filter(
+        (it) =>
+          String(it.airportCode || "").toUpperCase() ===
+          String(dest || "CRK").toUpperCase()
+      )
+      .map((it) => {
+        const scheduledTime = String(it.scheduleDateTime || "").slice(-4);
+        const estimatedTime = String(it.estimatedDateTime || "").slice(-4);
+        const remark = String(it.remark || "").trim();
+        const actualTakeoffTime =
+          remark === "출발" ? estimatedTime || scheduledTime : "";
+
+        return {
+          flightNumber: String(it.flightId || "").trim().toUpperCase(),
+          scheduledTime,
+          estimatedTime,
+          actualTakeoffTime,
+          remark,
+        };
+      });
 
     return res.status(200).json({ flights });
   } catch (err) {
