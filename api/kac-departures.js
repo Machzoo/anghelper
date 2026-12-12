@@ -22,10 +22,16 @@ export default async function handler(req, res) {
     if (date) params.set("searchday", String(date));
     if (origin) params.set("airport_code", origin);
 
+    // Decoding 키(+, /, =, % 미포함)면 1회 인코딩, 이미 인코딩된 키면 그대로 사용
+    const isAlreadyEncoded = /%[0-9A-Fa-f]{2}/.test(rawKey);
+    const hasPlainSpecials = /[+/=]/.test(rawKey);
+    const keyParam =
+      !isAlreadyEncoded && hasPlainSpecials ? encodeURIComponent(rawKey) : rawKey;
+
     const baseUrl = "https://apis.data.go.kr/B551178/flight-status";
     const endpoints = [
-      `${baseUrl}?serviceKey=${rawKey}&${params.toString()}`,
-      `${baseUrl}/arrival?serviceKey=${rawKey}&${params.toString()}`,
+      `${baseUrl}?serviceKey=${keyParam}&${params.toString()}`,
+      `${baseUrl}/arrival?serviceKey=${keyParam}&${params.toString()}`,
     ];
 
     let raw = null;
