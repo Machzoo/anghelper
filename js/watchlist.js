@@ -14,7 +14,9 @@ export function getKstDateString(now = new Date()) {
 }
 
 function normalizeFlightCode(code) {
-  return String(code || "").replace(/\s+/g, "").trim().toUpperCase();
+  const clean = String(code || "").replace(/\s+/g, "").trim().toUpperCase();
+  const match = /^([A-Z0-9]{2,3})0+(\d+)$/.exec(clean);
+  return match ? `${match[1]}${match[2]}` : clean;
 }
 
 /**
@@ -31,14 +33,19 @@ export function mergeDepartureAndAdsbFlights({
 
   // 1) KAC + ICN 출발편을 기본 목록으로 먼저 적재
   for (const item of [...kacFlights, ...icnFlights]) {
-    const code = normalizeFlightCode(item.fnumber || item.flightNumber || item.callsign);
+    const code = normalizeFlightCode(
+      item.fnumber || item.flightId || item.flightNumber || item.callsign
+    );
     if (!code) continue;
 
     byFlightCode.set(code, {
       ...item,
       fnumber: code,
       airport: String(item.airport || "").trim().toUpperCase(),
-      city: String(item.city || "CRK").trim().toUpperCase(),
+      city: String(item.city || item.airportCode || "CRK").trim().toUpperCase(),
+      stime: String(item.stime || item.scheduleDateTime || "").trim(),
+      etime: String(item.etime || item.estimatedDateTime || "").trim(),
+      stattxt: String(item.stattxt || item.remark || "").trim(),
       adsb: null,
       isAirborne: false
     });
@@ -47,7 +54,7 @@ export function mergeDepartureAndAdsbFlights({
   // 2) ADS-B 데이터가 있으면 기존 행에 붙이거나, 목록에 없던 편도 추가
   for (const live of Array.isArray(adsbFlights) ? adsbFlights : []) {
     const code = normalizeFlightCode(
-      live.fnumber || live.flightNumber || live.callsign || live.flight
+      live.fnumber || live.flightId || live.flightNumber || live.callsign || live.flight
     );
     if (!code) continue;
 
@@ -58,13 +65,13 @@ export function mergeDepartureAndAdsbFlights({
       airport: String(live.airport || live.origin || "").trim().toUpperCase(),
       boardingKor: live.boardingKor || "",
       arrivedKor: live.arrivedKor || "클락필드/클라크필드",
-      city: String(live.city || live.destination || "CRK").trim().toUpperCase(),
+      city: String(live.city || live.airportCode || live.destination || "CRK").trim().toUpperCase(),
       io: "O",
       flightDate: live.flightDate || getKstDateString(),
-      stime: live.stime || "",
-      etime: live.etime || "",
-      gate: live.gate || "",
-      stattxt: live.stattxt || "비행중",
+      stime: live.stime || live.scheduleDateTime || "",
+      etime: live.etime || live.estimatedDateTime || "",
+      gate: live.gate || live.gatenumber || "",
+      stattxt: live.stattxt || live.remark || "비행중",
       isCancelled: false
     };
 
@@ -76,8 +83,8 @@ export function mergeDepartureAndAdsbFlights({
     byFlightCode.set(code, {
       ...existing,
       airport: existing.airport || String(live.airport || live.origin || "").trim().toUpperCase(),
-      city: existing.city || String(live.city || live.destination || "CRK").trim().toUpperCase(),
-      stattxt: live.stattxt || (isAirborne ? "비행중" : existing.stattxt),
+      city: existing.city || String(live.city || live.airportCode || live.destination || "CRK").trim().toUpperCase(),
+      stattxt: live.stattxt || live.remark || (isAirborne ? "비행중" : existing.stattxt),
       adsb: live,
       isAirborne
     });
