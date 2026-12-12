@@ -25,10 +25,12 @@ function buildServiceKeyParam(rawKey) {
   return encodeURIComponent(trimmed);
 }
 
-function cleanTime4(val) {
-  if (val === null || val === undefined) return "";
+function cleanTime4(val, fallback) {
+  if (val === null || val === undefined || String(val).trim() === "") {
+    return fallback;
+  }
   const digits = String(val).replace(/\D/g, "");
-  if (!digits) return "";
+  if (!digits) return fallback;
   return digits.slice(-4).padStart(4, "0");
 }
 
@@ -82,14 +84,17 @@ module.exports = async function handler(req, res) {
       if (query.pageNo) qs.set("pageNo", String(query.pageNo));
       if (query.type) qs.set("type", String(query.type));
     } else {
+      const upstreamIo = desiredIo === "ALL" ? "O" : desiredIo || "O";
+      const upstreamLine = desiredLineType === "ALL" ? "I" : desiredLineType || "I";
+
+      qs.set("schLineType", upstreamLine);
+      qs.set("schIOType", upstreamIo);
+      if (originAirport) qs.set("schAirCode", originAirport);
+      qs.set("schStTime", cleanTime4(schStTime, "0000"));
+      qs.set("schEdTime", cleanTime4(schEdTime, "2359"));
       qs.set("type", String(type || "json"));
       qs.set("numOfRows", String(numOfRows || "500"));
       qs.set("pageNo", String(pageNo || "1"));
-      if (originAirport) qs.set("schAirCode", originAirport);
-      if (desiredIo && desiredIo !== "ALL") qs.set("schIOType", desiredIo);
-      if (desiredLineType && desiredLineType !== "ALL") qs.set("schLineType", desiredLineType);
-      if (schStTime) qs.set("schStTime", cleanTime4(schStTime));
-      if (schEdTime) qs.set("schEdTime", cleanTime4(schEdTime));
     }
 
     const queryStr = qs.toString();
@@ -149,8 +154,8 @@ module.exports = async function handler(req, res) {
         return matchesFlight && matchesAirport && matchesCity && matchesIo;
       })
       .map((it) => {
-        const scheduledTime = cleanTime4(it.std);
-        const estimatedTime = cleanTime4(it.etd);
+        const scheduledTime = cleanTime4(it.std, "");
+        const estimatedTime = cleanTime4(it.etd, "");
         const remarkKor = String(it.rmkKor || "").trim();
         const remarkEng = String(it.rmkEng || "").trim().toUpperCase();
         const io = String(it.io || "").trim().toUpperCase();
