@@ -17,14 +17,14 @@ async function fetchKacPage({ serviceKey, pageNo, numOfRows = 100 }) {
   const rawText = await apiRes.text();
 
   if (!apiRes.ok) {
-    throw new Error(`KAC API HTTP ${apiRes.status}: ${rawText.slice(0, 300)}`);
+    throw new Error(`KAC API HTTP ${apiRes.status} (page ${pageNo}): ${rawText.slice(0, 200)}`);
   }
 
   let data;
   try {
     data = JSON.parse(rawText);
   } catch {
-    throw new Error(`JSON 파싱 실패: ${rawText.slice(0, 300)}`);
+    throw new Error(`JSON 파싱 실패 (page ${pageNo}): ${rawText.slice(0, 200)}`);
   }
 
   const resultCode =
@@ -45,7 +45,7 @@ async function fetchKacPage({ serviceKey, pageNo, numOfRows = 100 }) {
   const rawItems = body?.items?.item ?? data?.items ?? [];
   const rows = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
 
-  return { rows, totalCount };
+  return { pageNo, rows, totalCount };
 }
 
 export default async function handler(req, res) {
@@ -56,7 +56,8 @@ export default async function handler(req, res) {
     flightNumber = "",
     date = "",
     io = "O",
-    maxPages = "5"
+    maxPages = "51",
+    concurrency = "6"
   } = req.query;
 
   const serviceKey = process.env.KAC_API_KEY;
@@ -68,7 +69,8 @@ export default async function handler(req, res) {
   const targetCity = String(city || arrAirport || "CRK").trim().toUpperCase();
   const targetFlightNumber = String(flightNumber || "").trim().toUpperCase();
   const targetIo = String(io || "O").toUpperCase();
-  const pageLimit = Math.max(1, Math.min(20, Number(maxPages) || 5));
+  const pageLimit = Math.max(1, Math.min(60, Number(maxPages) || 51));
+  const batchSize = Math.max(1, Math.min(10, Number(concurrency) || 6));
 
   const allowedAirports = airport
     ? String(airport)
@@ -79,19 +81,29 @@ export default async function handler(req, res) {
     : ["CJJ", "PUS"];
 
   try {
-    const allRows = [];
-    let totalCount = 0;
+    const firstPage = await fetchKacPage({ serviceKey, pageNo: 1, numOfRows: 100 });
+    const totalCount = firstPage.totalCount || 0;
+    const totalPagesNeeded = totalCount > 0 ? Math.ceil(totalCount / 100) : pageLimit;
+    const finalPageLimit = Math.min(pageLimit, totalPagesNeeded);
 
-    for (let pageNo = 1; pageNo <= pageLimit; pageNo += 1) {
-      const pageData = await fetchKacPage({
-        serviceKey,
-        pageNo,
-        numOfRows: 100
-      });
-      totalCount = pageData.totalCount || totalCount;
-      if (pageData.rows.length === 0) break;
-      allRows.push(...pageData.rows);
-      if (totalCount > 0 && allRows.length >= totalCount) break;
+    const allRows = [...firstPage.rows];
+
+    for (let startPage = 2; startPage <= finalPageLimit; startPage += batchSize) {
+      const endPage = Math.min(finalPageLimit, startPage + batchSize - 1);
+      const pageNumbers = [];
+      for (let p = startPage; p <= endPage; p += 1) {
+        pageNumbers.push(p);
+      }
+
+      const results = await Promise.all(
+        pageNumbers.map((pageNo) => fetchKacPage({ serviceKey, pageNo, numOfRows: 100 }))
+      );
+
+      for (const item of results) {
+        if (item.rows.length > 0) {
+          allRows.push(...item.rows);
+        }
+      }
     }
 
     const seen = new Set();
