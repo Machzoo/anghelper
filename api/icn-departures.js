@@ -67,11 +67,10 @@ function normalizeFlightRow(row) {
   };
 }
 
-function buildIcnApiUrl(serviceKey, targetDate, targetCity) {
+function buildIcnApiUrl(serviceKey, targetDate, targetCity, targetFlightNumber) {
   const baseUrl =
     "https://apis.data.go.kr/B551177/statusOfPassengerFlights/getPassengerDepartures";
 
-  // 이미 인코딩된 키(%2B, %3D 등)인 경우 이중 인코딩 방지, 원본 키인 경우 인코딩 적용
   const encodedKey = /%[0-9A-Fa-f]{2}/.test(serviceKey)
     ? serviceKey
     : encodeURIComponent(serviceKey);
@@ -79,15 +78,21 @@ function buildIcnApiUrl(serviceKey, targetDate, targetCity) {
   const params = new URLSearchParams({
     type: "json",
     numOfRows: "200",
-    pageNo: "1"
+    pageNo: "1",
+    from_time: "0000",
+    to_time: "2400",
+    inqtimechcd: "E",
+    lang: "K"
   });
 
   if (targetDate) {
-    params.set("from_time", "0000");
-    params.set("to_time", "2359");
+    params.set("searchday", targetDate);
   }
   if (targetCity) {
-    params.set("airport", targetCity);
+    params.set("airport_code", targetCity);
+  }
+  if (targetFlightNumber) {
+    params.set("flight_id", targetFlightNumber);
   }
 
   return `${baseUrl}?serviceKey=${encodedKey}&${params.toString()}`;
@@ -107,10 +112,10 @@ export default async function handler(req, res) {
 
   const targetDate = String(date || "").replace(/\D/g, "") || getKstTodayYmd();
   const targetCity = String(city || "CRK").trim().toUpperCase();
-  const targetFlightNumber = normalizeFlightCode(flightNumber);
+  const targetFlightNumber = String(flightNumber || "").replace(/\s+/g, "").trim().toUpperCase();
 
   try {
-    const apiUrl = buildIcnApiUrl(serviceKey, targetDate, targetCity);
+    const apiUrl = buildIcnApiUrl(serviceKey, targetDate, targetCity, targetFlightNumber);
     const apiRes = await fetch(apiUrl);
     const rawText = await apiRes.text();
 
@@ -145,12 +150,13 @@ export default async function handler(req, res) {
       [];
     const rows = Array.isArray(rawItems) ? rawItems : (rawItems ? [rawItems] : []);
 
+    const normalizedTargetFlight = normalizeFlightCode(targetFlightNumber);
     const flights = rows
       .map(normalizeFlightRow)
       .filter((f) => {
         if (targetDate && f.flightDate && f.flightDate !== targetDate) return false;
         if (targetCity && f.city && f.city !== targetCity) return false;
-        if (targetFlightNumber && f.fnumber !== targetFlightNumber) return false;
+        if (normalizedTargetFlight && f.fnumber !== normalizedTargetFlight) return false;
         return Boolean(f.fnumber);
       });
 
