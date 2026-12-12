@@ -24,7 +24,7 @@ export const AIRLINE_MARKS = {
 export const CODESHARE_GROUPS = [
   ["LJ45", "KE5763"],
   ["OZ707", "KE5655"],
-  ["KE5655", "LJ641"]
+  ["LJ641", "KE5765"]
 ];
 
 export const TARGET_FLIGHT_META = {
@@ -38,7 +38,7 @@ export const TARGET_FLIGHT_META = {
     defaultScheduled: "22:00",
     regionGroup: "KAC"
   },
-  KE5655: {
+  KE5765: {
     airline: "대한항공",
     logoKey: "koreanair",
     originCode: "PUS",
@@ -91,6 +91,16 @@ export const TARGET_FLIGHT_META = {
   OZ707: {
     airline: "아시아나항공",
     logoKey: "asiana",
+    originCode: "ICN",
+    origin: "인천 (ICN)",
+    destCode: "CRK",
+    destination: "클라크 (CRK)",
+    defaultScheduled: "22:05",
+    regionGroup: "ICN"
+  },
+   KE5655: {
+    airline: "대한항공",
+    logoKey: "koreanair",
     originCode: "ICN",
     origin: "인천 (ICN)",
     destCode: "CRK",
