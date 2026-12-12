@@ -6,10 +6,21 @@ function getKstTodayYmd() {
   return `${y}${m}${d}`;
 }
 
+function normalizeFlightCode(code) {
+  const clean = String(code || "").replace(/\s+/g, "").trim().toUpperCase();
+  const match = /^([A-Z0-9]{2,3})0+(\d+)$/.exec(clean);
+  return match ? `${match[1]}${match[2]}` : clean;
+}
+
 function normalizeFlightRow(row) {
-  const fnumber = String(
+  const rawFlightNumber = String(
     row.flightId ?? row.AIR_FLN ?? row.fnumber ?? ""
-  ).trim();
+  )
+    .replace(/\s+/g, "")
+    .trim()
+    .toUpperCase();
+
+  const fnumber = normalizeFlightCode(rawFlightNumber);
 
   const city = String(
     row.airportCode ?? row.CITY ?? row.city ?? ""
@@ -25,22 +36,29 @@ function normalizeFlightRow(row) {
     row.estimatedDateTime ?? row.ETD ?? row.etime ?? ""
   ).trim();
 
-  const gate = String(row.gate ?? row.GATE ?? "").trim();
+  const gate = String(row.gatenumber ?? row.gate ?? row.GATE ?? "").trim();
 
   const stattxt = String(
     row.remark ?? row.RMK_KOR ?? row.RMK_ENG ?? ""
   ).trim();
 
+  const flightDate = String(
+    row.scheduleDate ??
+      row.FLIGHT_DATE ??
+      (stime.length >= 8 ? stime.slice(0, 8) : "")
+  ).trim();
+
   return {
-    ufid: String(row.UFID ?? `${row.scheduleDate || ""}ICNO${fnumber}`).trim(),
+    ufid: String(row.fid ?? row.UFID ?? `${flightDate || ""}ICNO${rawFlightNumber}`).trim(),
     fnumber,
+    rawFlightNumber,
     airline: String(row.airline ?? row.AIRLINE_KOREAN ?? "").trim(),
     airport: "ICN",
     boardingKor: "인천",
     arrivedKor: String(row.airport ?? row.ARRIVED_KOR ?? "").trim(),
     city,
     io: "O",
-    flightDate: String(row.scheduleDate ?? row.FLIGHT_DATE ?? "").trim(),
+    flightDate,
     stime,
     etime,
     gate,
@@ -49,39 +67,57 @@ function normalizeFlightRow(row) {
   };
 }
 
+function buildIcnApiUrl(serviceKey, targetDate, targetCity) {
+  const baseUrl =
+    "https://apis.data.go.kr/B551177/statusOfPassengerFlights/getPassengerDepartures";
+
+  // 이미 인코딩된 키(%2B, %3D 등)인 경우 이중 인코딩 방지, 원본 키인 경우 인코딩 적용
+  const encodedKey = /%[0-9A-Fa-f]{2}/.test(serviceKey)
+    ? serviceKey
+    : encodeURIComponent(serviceKey);
+
+  const params = new URLSearchParams({
+    type: "json",
+    numOfRows: "200",
+    pageNo: "1"
+  });
+
+  if (targetDate) {
+    params.set("from_time", "0000");
+    params.set("to_time", "2359");
+  }
+  if (targetCity) {
+    params.set("airport", targetCity);
+  }
+
+  return `${baseUrl}?serviceKey=${encodedKey}&${params.toString()}`;
+}
+
 export default async function handler(req, res) {
   const {
     city = "CRK",
     flightNumber = "",
     date = ""
-  } = req.query;
+  } = req.query || {};
 
-  const serviceKey = process.env.ICN_API_KEY;
+  const serviceKey = String(process.env.ICN_API_KEY || "").trim();
   if (!serviceKey) {
     return res.status(500).json({ error: "ICN_API_KEY 환경변수가 설정되지 않았습니다." });
   }
 
   const targetDate = String(date || "").replace(/\D/g, "") || getKstTodayYmd();
   const targetCity = String(city || "CRK").trim().toUpperCase();
-  const targetFlightNumber = String(flightNumber || "").trim().toUpperCase();
+  const targetFlightNumber = normalizeFlightCode(flightNumber);
 
   try {
-    // 실제 활용신청한 인천공항 오퍼레이션 URL과 쿼리 키에 맞춰 조정하세요.
-    const url = new URL(
-      "https://apis.data.go.kr/B551177/statusOfPassengerFlights/getPassengerDepartures"
-    );
-    url.searchParams.set("serviceKey", serviceKey);
-    url.searchParams.set("type", "json");
-    url.searchParams.set("numOfRows", "200");
-    url.searchParams.set("pageNo", "1");
-
-    const apiRes = await fetch(url.toString());
+    const apiUrl = buildIcnApiUrl(serviceKey, targetDate, targetCity);
+    const apiRes = await fetch(apiUrl);
     const rawText = await apiRes.text();
 
     if (!apiRes.ok) {
       return res.status(apiRes.status).json({
         error: `ICN API HTTP ${apiRes.status}`,
-        detail: rawText.slice(0, 300)
+        detail: rawText.slice(0, 400)
       });
     }
 
@@ -91,7 +127,15 @@ export default async function handler(req, res) {
     } catch {
       return res.status(500).json({
         error: "ICN API JSON 파싱 실패",
-        detail: rawText.slice(0, 300)
+        detail: rawText.slice(0, 400)
+      });
+    }
+
+    const headerCode = data?.response?.header?.resultCode;
+    if (headerCode && headerCode !== "00") {
+      return res.status(400).json({
+        error: `ICN API 오류 (${headerCode})`,
+        detail: data?.response?.header?.resultMsg || "공공데이터포털 오류"
       });
     }
 
@@ -105,8 +149,8 @@ export default async function handler(req, res) {
       .map(normalizeFlightRow)
       .filter((f) => {
         if (targetDate && f.flightDate && f.flightDate !== targetDate) return false;
-        if (targetCity && f.city !== targetCity) return false;
-        if (targetFlightNumber && f.fnumber.toUpperCase() !== targetFlightNumber) return false;
+        if (targetCity && f.city && f.city !== targetCity) return false;
+        if (targetFlightNumber && f.fnumber !== targetFlightNumber) return false;
         return Boolean(f.fnumber);
       });
 

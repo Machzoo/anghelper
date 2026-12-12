@@ -75,6 +75,12 @@ function formatTimeHhMm(raw) {
   return "";
 }
 
+function getStatusText(flightObj) {
+  return String(
+    flightObj?.stattxt || flightObj?.remark || flightObj?.statusText || ""
+  ).trim();
+}
+
 function extractActualTakeoffTime(flightObj) {
   if (!flightObj || typeof flightObj !== "object") return "";
   const directCandidate =
@@ -87,9 +93,11 @@ function extractActualTakeoffTime(flightObj) {
   const formattedDirect = formatTimeHhMm(directCandidate);
   if (formattedDirect) return formattedDirect;
 
-  const statusText = String(flightObj.stattxt || flightObj.statusText || "").trim();
+  const statusText = getStatusText(flightObj);
   if (/출발|이륙|DEPART/i.test(statusText)) {
-    return formatTimeHhMm(flightObj.rtime || flightObj.etime || "");
+    return formatTimeHhMm(
+      flightObj.estimatedDateTime || flightObj.etime || flightObj.rtime || ""
+    );
   }
   return "";
 }
@@ -98,6 +106,7 @@ function extractRevisedTakeoffTime(flightObj, actualTakeoff) {
   if (!flightObj || typeof flightObj !== "object") return "";
   const rawRevised =
     flightObj.revisedTakeoffTime ??
+    flightObj.estimatedDateTime ??
     flightObj.etime ??
     flightObj.rtime ??
     "";
@@ -253,7 +262,7 @@ async function refreshDepartureTimes() {
 
     const flights = Array.isArray(res?.flights) ? res.flights : [];
     const byCanonical = new Map(
-      flights.map((f) => [canonicalFlightCode(f.fnumber || f.code), f])
+      flights.map((f) => [canonicalFlightCode(f.fnumber || f.flightId || f.code), f])
     );
 
     const matchedItems = [];
@@ -264,25 +273,36 @@ async function refreshDepartureTimes() {
 
       const meta = TARGET_FLIGHT_META[targetCode] || {};
       const originCode = String(matched.airport || meta.originCode || "").trim().toUpperCase();
-      const destCode = String(matched.city || meta.destCode || "CRK").trim().toUpperCase();
+      const destCode = String(
+        matched.city || matched.airportCode || meta.destCode || "CRK"
+      )
+        .trim()
+        .toUpperCase();
       const airline = matched.airline || meta.airline || targetCode;
       const logoKey = meta.logoKey || detectLogoKey(airline, targetCode);
       const actual = extractActualTakeoffTime(matched);
       const revised = extractRevisedTakeoffTime(matched, actual);
-      const scheduled = formatTimeHhMm(matched.stime) || meta.defaultScheduled || "";
+      const scheduled =
+        formatTimeHhMm(matched.stime || matched.scheduleDateTime) ||
+        meta.defaultScheduled ||
+        "";
 
       matchedItems.push({
         code: targetCode,
         airline,
         logoKey,
         originCode,
-        origin: matched.boardingKor ? `${matched.boardingKor} (${originCode})` : (meta.origin || originCode),
+        origin: matched.boardingKor
+          ? `${matched.boardingKor} (${originCode})`
+          : (meta.origin || originCode),
         destCode,
-        destination: matched.arrivedKor ? `${matched.arrivedKor} (${destCode})` : (meta.destination || destCode),
+        destination: matched.arrivedKor
+          ? `${matched.arrivedKor} (${destCode})`
+          : (meta.destination || destCode),
         takeoffTime: scheduled,
         revisedTakeoffTime: revised,
         actualTakeoffTime: actual,
-        statusText: matched.stattxt || "",
+        statusText: getStatusText(matched),
         regionGroup: originCode === "ICN" ? "ICN" : (meta.regionGroup || "KAC")
       });
     }
