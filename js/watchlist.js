@@ -1,171 +1,246 @@
-const CACHE_TTL_MS = 2 * 60 * 1000; // 초기 빠른 표시용 캐시 유효시간(2분)
-const CACHE_KEY_PREFIX = "crk_night_watchlist_v1_";
+(function (global) {
+  "use strict";
 
-// 야간 출발 시간대 기준(기본 18:00 ~ 23:59, 필요 시 분 단위로 수정 가능)
-export const NIGHT_DEPARTURE_WINDOW = {
-  startMinutes: 18 * 60, // 18:00
-  endMinutes: 23 * 60 + 59 // 23:59
-};
+  const CFG = global.WATCHLIST_CONFIG;
 
-export function getKstDateString(now = new Date()) {
-  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  const yyyy = kst.getUTCFullYear();
-  const mm = String(kst.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(kst.getUTCDate()).padStart(2, "0");
-  return `${yyyy}${mm}${dd}`;
-}
-
-function parseHhMmToMinutes(raw) {
-  if (!raw) return null;
-  const str = String(raw).trim();
-  const colon = /(\d{1,2}):(\d{2})/.exec(str);
-  if (colon) {
-    return Number(colon[1]) * 60 + Number(colon[2]);
+  function getKstNow(baseDate = new Date()) {
+    const utcMs = baseDate.getTime() + baseDate.getTimezoneOffset() * 60000;
+    return new Date(utcMs + 9 * 3600 * 1000);
   }
-  const digits = str.replace(/\D/g, "");
-  if (digits.length >= 4) {
-    const tail = digits.slice(-4);
-    const hh = Number(tail.slice(0, 2));
-    const mm = Number(tail.slice(2, 4));
-    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
-      return hh * 60 + mm;
+
+  function formatYmd(dateObj) {
+    const y = dateObj.getFullYear();
+    const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+    const d = String(dateObj.getDate()).padStart(2, "0");
+    return `${y}${m}${d}`;
+  }
+
+  // 00:00 ~ 05:59 KST는 전날 날짜를 기준일로 사용
+  function getEffectiveServiceDateStr(now = new Date()) {
+    const kst = getKstNow(now);
+    const serviceDate = new Date(kst.getTime());
+    if (kst.getHours() < CFG.dayRolloverHour) {
+      serviceDate.setDate(serviceDate.getDate() - 1);
     }
-  }
-  return null;
-}
-
-export function isNightDepartureTime(rawTime, windowCfg = NIGHT_DEPARTURE_WINDOW) {
-  const mins = parseHhMmToMinutes(rawTime);
-  if (mins === null) return true; // 시각 파싱 불가 시 누락 방지를 위해 통과
-  if (windowCfg.startMinutes <= windowCfg.endMinutes) {
-    return mins >= windowCfg.startMinutes && mins <= windowCfg.endMinutes;
-  }
-  // 자정을 걸치는 구간(예: 21:00 ~ 03:00) 지원
-  return mins >= windowCfg.startMinutes || mins <= windowCfg.endMinutes;
-}
-
-function normalizeCode(code) {
-  return String(code || "").replace(/\s+/g, "").trim().toUpperCase();
-}
-
-function canonicalCode(code) {
-  const clean = normalizeCode(code);
-  const m = /^([A-Z0-9]{2,3})0+(\d+)$/.exec(clean);
-  return m ? `${m[1]}${m[2]}` : clean;
-}
-
-export function readCachedFlights(dateStr, city = "CRK") {
-  try {
-    const raw = sessionStorage.getItem(`${CACHE_KEY_PREFIX}${dateStr}_${city}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.flights)) return null;
-    if (Date.now() - parsed.savedAt > CACHE_TTL_MS) return null;
-    return parsed.flights;
-  } catch {
-    return null;
-  }
-}
-
-export function writeCachedFlights(dateStr, city = "CRK", flights = []) {
-  try {
-    sessionStorage.setItem(
-      `${CACHE_KEY_PREFIX}${dateStr}_${city}`,
-      JSON.stringify({ savedAt: Date.now(), flights })
-    );
-  } catch {
-    // 스토리지 용량 초과 등 무시
-  }
-}
-
-/**
- * 대량 출발 목록(수천 건)에서 CRK행·대상편·야간 시간대만 빠르게 추려 반환
- * 실제 프로젝트의 프록시/API 엔드포인트(/api/flights 등)에 맞게 endpoint만 조정하세요.
- */
-export async function fetchConsolidatedFlights({
-  date,
-  city = "CRK",
-  watchlist = [],
-  endpoint = "/api/flights"
-}) {
-  const targetSet = new Set((watchlist || []).map(canonicalCode));
-  const allowedOrigins = new Set(["ICN", "PUS", "CJJ"]);
-
-  const url = new URL(endpoint, window.location.origin);
-  if (date) url.searchParams.set("date", date);
-  if (city) url.searchParams.set("city", city);
-  url.searchParams.set("timeWindow", "night");
-
-  const response = await fetch(url.toString(), { cache: "no-store" });
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+    return formatYmd(serviceDate);
   }
 
-  const payload = await response.json();
-  const rawList = Array.isArray(payload)
-    ? payload
-    : Array.isArray(payload?.flights)
-      ? payload.flights
-      : [];
+  // "HH:MM" 또는 "HHMM" 문자열을 기준일 자정 기준 분(minute) 오프셋으로 변환
+  // 20:00~23:59 -> 1200~1439, 00:00~02:00 -> 1440~1560 (익일 새벽 시간대로 정규화)
+  function parseTimeToServiceMinutes(timeStr) {
+    if (!timeStr || typeof timeStr !== "string") return null;
+    const digits = timeStr.replace(/\D/g, "");
+    if (digits.length < 4) return null;
 
-  // 5,000건 중 야간 + CRK/대상편/주요 출발공항만 1차 경량 필터링
-  const filtered = [];
-  for (let i = 0; i < rawList.length; i += 1) {
-    const row = rawList[i];
-    if (!row || typeof row !== "object") continue;
+    const hh = Number(digits.slice(0, 2));
+    const mm = Number(digits.slice(2, 4));
+    if (Number.isNaN(hh) || Number.isNaN(mm) || hh > 23 || mm > 59) return null;
 
-    const codeCanon = canonicalCode(row.fnumber || row.flightId || row.code || "");
-    const origin = normalizeCode(row.airport || row.originCode || "");
-    const dest = normalizeCode(row.city || row.airportCode || row.destCode || "");
-    const schedRaw = row.stime || row.scheduleDateTime || row.takeoffTime || "";
-
-    const matchesWatchlist = targetSet.size === 0 || targetSet.has(codeCanon);
-    const matchesRoute = dest === normalizeCode(city) || allowedOrigins.has(origin);
-    const matchesNight = isNightDepartureTime(schedRaw);
-
-    if (matchesWatchlist && matchesRoute && matchesNight) {
-      filtered.push(row);
+    let totalMinutes = hh * 60 + mm;
+    if (hh < CFG.dayRolloverHour) {
+      totalMinutes += 24 * 60;
     }
+    return totalMinutes;
   }
 
-  if (date) {
-    writeCachedFlights(date, city, filtered);
+  // 이륙 예정시간이 20:00 ~ 02:00 범위인지 판별
+  function isWithinScheduledWindow(scheduledTimeStr) {
+    const mins = parseTimeToServiceMinutes(scheduledTimeStr);
+    if (mins === null) return false;
+    const startMins = CFG.windowStartHour * 60; // 1200 (20:00)
+    const endMins = (24 + CFG.windowEndHour) * 60; // 1560 (익일 02:00)
+    return mins >= startMins && mins <= endMins;
   }
 
-  return { flights: filtered };
-}
+  // 20:00 ~ 24:00 (20:00~23:59) -> 1분, 그 외 -> 10분
+  function getDeparturePollIntervalMs(now = new Date()) {
+    const kst = getKstNow(now);
+    const hour = kst.getHours();
+    if (hour >= CFG.peakStartHour && hour < CFG.peakEndHour) {
+      return CFG.peakPollIntervalMs;
+    }
+    return CFG.offPeakPollIntervalMs;
+  }
 
-/**
- * 콜사인 기준 무료 ADS-B 보조 조회(/api/adsb-landing)
- * 착륙/저고도/접근 신호가 잡히면 true 반환, 신호 없음/오류 시 false 반환
- */
-export async function checkAdsbLandingSignal(callsign, endpoint = "/api/adsb-landing") {
-  const cleanCallsign = normalizeCode(callsign);
-  if (!cleanCallsign) return false;
+  class WatchlistController {
+    constructor() {
+      this.serviceDate = getEffectiveServiceDateStr();
+      this.flightsMap = new Map();
+      // 실제 이륙시간이 확인되어 출발 조회에서 제외한 편명 집합
+      this.departedFlightCodes = new Set();
+      this._initBaseFlights();
+    }
 
-  try {
-    const url = new URL(endpoint, window.location.origin);
-    url.searchParams.set("callsign", cleanCallsign);
-
-    const res = await fetch(url.toString(), { cache: "no-store" });
-    if (!res.ok) return false;
-
-    const data = await res.json();
-    if (typeof data?.landed === "boolean") return data.landed;
-    if (typeof data?.nearLanding === "boolean") return data.nearLanding;
-
-    // ac 배열 형태 응답 방어 처리
-    const ac = Array.isArray(data?.ac) ? data.ac[0] : null;
-    if (ac) {
-      const altBaro = Number(ac.alt_baro ?? ac.alt_geom ?? NaN);
-      const groundSpeed = Number(ac.gs ?? NaN);
-      if (Number.isFinite(altBaro) && altBaro <= 2500) return true;
-      if (Number.isFinite(groundSpeed) && groundSpeed < 90 && Number.isFinite(altBaro) && altBaro < 5000) {
-        return true;
+    _initBaseFlights() {
+      this.flightsMap.clear();
+      this.departedFlightCodes.clear();
+      for (const item of CFG.baseFlights) {
+        this.flightsMap.set(item.representative, {
+          ...item,
+          flightNumber: item.representative,
+          scheduledTime: "",
+          estimatedTime: "",
+          actualTakeoffTime: "",
+          hasActualTakeoff: false,
+          landedAt: null,
+          isLanded: false,
+          inWindow: false,
+        });
       }
     }
-    return false;
-  } catch {
-    return false;
+
+    resetForDateIfNeeded(now = new Date()) {
+      const nextDate = getEffectiveServiceDateStr(now);
+      if (nextDate !== this.serviceDate) {
+        this.serviceDate = nextDate;
+        this._initBaseFlights();
+      }
+      return this.serviceDate;
+    }
+
+    _matchRepresentative(rawFlightNo) {
+      if (!rawFlightNo) return null;
+      const normalized = String(rawFlightNo).replace(/\s+/g, "").toUpperCase();
+
+      for (const [rep, flight] of this.flightsMap.entries()) {
+        if (flight.codeshares.includes(normalized)) {
+          return rep;
+        }
+      }
+
+      if (CFG.dynamicFlightTemplates[normalized]) {
+        const tpl = CFG.dynamicFlightTemplates[normalized];
+        if (!this.flightsMap.has(tpl.representative)) {
+          this.flightsMap.set(tpl.representative, {
+            ...tpl,
+            flightNumber: tpl.representative,
+            scheduledTime: "",
+            estimatedTime: "",
+            actualTakeoffTime: "",
+            hasActualTakeoff: false,
+            landedAt: null,
+            isLanded: false,
+            inWindow: false,
+          });
+        }
+        return tpl.representative;
+      }
+
+      return null;
+    }
+
+    // 모든 대상 편이 실제 이륙시간을 확보했는지 확인
+    areAllTargetFlightsDeparted() {
+      const activeFlights = Array.from(this.flightsMap.values()).filter((f) => f.inWindow);
+      if (activeFlights.length === 0) return false;
+      return activeFlights.every((f) => f.hasActualTakeoff || this.departedFlightCodes.has(f.representative));
+    }
+
+    // 특정 공항(ICN, PUS, CJJ)에 아직 이륙 전인 대상 편이 남아있는지 확인
+    hasUndepartedFlightsForOrigin(originCode) {
+      for (const f of this.flightsMap.values()) {
+        if (f.origin === originCode && f.inWindow) {
+          if (!f.hasActualTakeoff && !this.departedFlightCodes.has(f.representative)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    applyDepartureRows(rows = []) {
+      for (const row of rows) {
+        const rep = this._matchRepresentative(row.flightNumber);
+        if (!rep) continue;
+
+        const flight = this.flightsMap.get(rep);
+        const scheduled = row.scheduledTime || flight.scheduledTime || "";
+        const estimated = row.estimatedTime || flight.estimatedTime || "";
+        const actual = row.actualTakeoffTime || "";
+
+        const inWindow = isWithinScheduledWindow(scheduled);
+        // 7C2187처럼 동적 편명인데 20:00~02:00 창 밖이면 제외
+        if (!inWindow && CFG.dynamicFlightTemplates[rep]) {
+          this.flightsMap.delete(rep);
+          continue;
+        }
+
+        flight.scheduledTime = scheduled;
+        flight.estimatedTime = estimated;
+        flight.inWindow = inWindow;
+
+        // 실제 이륙시간 값이 내려온 경우에만 이륙 인정 및 조회 중단 대상 등록
+        if (actual && actual.trim() !== "") {
+          flight.actualTakeoffTime = actual.trim();
+          flight.hasActualTakeoff = true;
+          this.departedFlightCodes.add(rep);
+        }
+      }
+    }
+
+    async fetchDeparturesFromApi(forceBypassCache = false) {
+      this.resetForDateIfNeeded();
+
+      const qs = new URLSearchParams({
+        date: this.serviceDate,
+        dest: CFG.destination,
+      });
+      if (forceBypassCache) {
+        qs.set("_t", String(Date.now()));
+      }
+
+      const tasks = [];
+
+      if (this.hasUndepartedFlightsForOrigin("ICN")) {
+        tasks.push(
+          fetch(`/api/icn-departures?${qs.toString()}`)
+            .then((r) => (r.ok ? r.json() : { flights: [] }))
+            .then((data) => data.flights || [])
+            .catch(() => [])
+        );
+      }
+
+      for (const kacOrigin of CFG.kacAirports) {
+        if (this.hasUndepartedFlightsForOrigin(kacOrigin)) {
+          const kacQs = new URLSearchParams(qs);
+          kacQs.set("airport", kacOrigin);
+          tasks.push(
+            fetch(`/api/kac-departures?${kacQs.toString()}`)
+              .then((r) => (r.ok ? r.json() : { flights: [] }))
+              .then((data) => data.flights || [])
+              .catch(() => [])
+          );
+        }
+      }
+
+      if (tasks.length === 0) {
+        return this.getVisibleFlights();
+      }
+
+      const results = await Promise.all(tasks);
+      const mergedRows = results.flat();
+      this.applyDepartureRows(mergedRows);
+
+      return this.getVisibleFlights();
+    }
+
+    getVisibleFlights() {
+      return Array.from(this.flightsMap.values())
+        .filter((f) => f.inWindow)
+        .sort((a, b) => {
+          const minA = parseTimeToServiceMinutes(a.scheduledTime) ?? 9999;
+          const minB = parseTimeToServiceMinutes(b.scheduledTime) ?? 9999;
+          return minA - minB;
+        });
+    }
   }
-}
+
+  global.WatchlistController = WatchlistController;
+  global.WatchlistTimeUtils = {
+    getKstNow,
+    getEffectiveServiceDateStr,
+    parseTimeToServiceMinutes,
+    isWithinScheduledWindow,
+    getDeparturePollIntervalMs,
+  };
+})(window);
