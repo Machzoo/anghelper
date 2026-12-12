@@ -130,8 +130,8 @@
     table.flight-table tbody tr.group-start td {
       border-top: 3px solid var(--group-divider);
     }
-    .col-flight { width: 18%; }
-    .col-half { width: 30%; }
+    .col-flight { width: 20%; }
+    .col-half { width: 29%; }
     .col-map { width: 22%; }
     .flight-code {
       display: inline-block;
@@ -143,11 +143,33 @@
       font-size: 0.9rem;
       white-space: nowrap;
     }
-    .takeoff-time {
+    .takeoff-time-group {
       margin-top: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      flex-wrap: wrap;
       font-size: 0.78rem;
       font-weight: 700;
       color: #475569;
+    }
+    .time-scheduled-strike {
+      text-decoration: line-through;
+      color: #94a3b8;
+      font-weight: 600;
+    }
+    .time-estimated {
+      color: #0f172a;
+      font-weight: 800;
+    }
+    .time-actual-takeoff {
+      color: #047857;
+      font-weight: 800;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      padding: 1px 6px;
+      border-radius: 6px;
     }
     .airline-banner {
       display: inline-flex;
@@ -180,11 +202,6 @@
       font-weight: 700;
       color: #111827;
       font-size: 0.9rem;
-    }
-    .place-sub {
-      margin-top: 2px;
-      font-size: 0.76rem;
-      color: var(--muted);
     }
     .show-map-btn {
       border: 1px solid var(--primary);
@@ -264,14 +281,14 @@
       table.flight-table td {
         padding: 7px 5px;
       }
-      .col-flight { width: 22%; }
-      .col-half { width: 28%; }
+      .col-flight { width: 24%; }
+      .col-half { width: 27%; }
       .col-map { width: 22%; }
       .flight-code {
         padding: 3px 7px;
         font-size: 0.78rem;
       }
-      .takeoff-time {
+      .takeoff-time-group {
         font-size: 0.7rem;
       }
       .airline-banner {
@@ -392,6 +409,7 @@
       originCode: String(item.originCode || item.airport || "").trim().toUpperCase(),
       destCode: String(item.destCode || item.city || "CRK").trim().toUpperCase(),
       takeoffTime: String(item.takeoffTime || item.stime || "").trim(),
+      revisedTakeoffTime: String(item.revisedTakeoffTime || item.etime || "").trim(),
       durationMinutes: Number(item.durationMinutes) || 220,
       aliases: Array.isArray(item.aliases) && item.aliases.length > 0
         ? item.aliases
@@ -402,6 +420,7 @@
     const STATE_POLL_MS = 3 * 60 * 1000;
     const flightStore = {};
     const actionCells = {};
+    const takeoffCells = {};
     let isRefreshingAll = false;
 
     const tbody = document.getElementById("watchlistBody");
@@ -458,23 +477,94 @@
       ];
     }
 
-    function formatHhMm(rawTime) {
-      const str = String(rawTime || "").trim();
+    function formatTimeHhMm(raw) {
+      if (typeof raw === "number" && Number.isFinite(raw)) {
+        const ms = raw < 1e12 ? raw * 1000 : raw;
+        return new Date(ms).toLocaleTimeString("ko-KR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false
+        });
+      }
+
+      const str = String(raw || "").trim();
       if (!str) return "";
+
       const colonMatch = /(\d{1,2}):(\d{2})/.exec(str);
       if (colonMatch) {
         return `${colonMatch[1].padStart(2, "0")}:${colonMatch[2]}`;
       }
+
       const digits = str.replace(/\D/g, "");
       if (digits.length >= 4) {
         const tail = digits.slice(-4);
         return `${tail.slice(0, 2)}:${tail.slice(2, 4)}`;
       }
-      return str;
+
+      const parsed = Date.parse(str);
+      if (Number.isFinite(parsed)) {
+        return new Date(parsed).toLocaleTimeString("ko-KR", {
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false
+        });
+      }
+
+      return "";
+    }
+
+    function renderTakeoffTimeHtml({
+      scheduledRaw = "",
+      revisedRaw = "",
+      actualTakeoffRaw = null
+    }) {
+      const scheduled = formatTimeHhMm(scheduledRaw);
+      const revised = formatTimeHhMm(revisedRaw);
+      const actual = formatTimeHhMm(actualTakeoffRaw);
+
+      if (actual) {
+        const prevBase = (revised && revised !== scheduled ? revised : scheduled);
+        const strikeHtml = prevBase && prevBase !== actual
+          ? `<span class="time-scheduled-strike">${prevBase}</span>`
+          : "";
+        return `
+          <div class="takeoff-time-group">
+            ${strikeHtml}
+            <span class="time-actual-takeoff">이륙 ${actual}</span>
+          </div>
+        `;
+      }
+
+      if (revised && scheduled && revised !== scheduled) {
+        return `
+          <div class="takeoff-time-group">
+            <span class="time-scheduled-strike">${scheduled}</span>
+            <span class="time-estimated">${revised}</span>
+          </div>
+        `;
+      }
+
+      const displayTime = revised || scheduled || "-";
+      return `
+        <div class="takeoff-time-group">
+          <span class="time-estimated">${displayTime}</span>
+        </div>
+      `;
+    }
+
+    function renderTakeoffCell(item) {
+      const el = takeoffCells[item.code];
+      if (!el) return;
+      const record = flightStore[item.code] || {};
+      el.innerHTML = renderTakeoffTimeHtml({
+        scheduledRaw: item.takeoffTime || item.stime,
+        revisedRaw: item.revisedTakeoffTime || item.etime,
+        actualTakeoffRaw: record.actualTakeoffAt
+      });
     }
 
     function getScheduledTakeoffMs(takeoffTimeStr, nowMs = Date.now()) {
-      const formatted = formatHhMm(takeoffTimeStr);
+      const formatted = formatTimeHhMm(takeoffTimeStr);
       if (!formatted) return null;
       const match = /^(\d{1,2}):(\d{2})$/.exec(formatted);
       if (!match) return null;
@@ -494,7 +584,8 @@
 
     function resetStaleDailyRecordIfNeeded(item, record, nowMs = Date.now()) {
       if (!record) return record;
-      const schedMs = getScheduledTakeoffMs(item.takeoffTime, nowMs);
+      const effectiveTime = item.revisedTakeoffTime || item.takeoffTime;
+      const schedMs = getScheduledTakeoffMs(effectiveTime, nowMs);
       if (schedMs === null) return record;
 
       const preWindowStart = schedMs - ONE_HOUR_MS;
@@ -532,7 +623,8 @@
     }
 
     function computeEstimatedFlight(item, record, nowMs = Date.now()) {
-      const schedMs = getScheduledTakeoffMs(item.takeoffTime, nowMs);
+      const effectiveTime = item.revisedTakeoffTime || item.takeoffTime;
+      const schedMs = getScheduledTakeoffMs(effectiveTime, nowMs);
       const takeoffMs = record?.actualTakeoffAt || schedMs || null;
       const durationMs = (item.durationMinutes || 220) * 60 * 1000;
 
@@ -602,7 +694,8 @@
           if (!matched) return item;
           const originCode = String(matched.airport || item.originCode || "").trim().toUpperCase();
           const destCode = String(matched.city || item.destCode || "CRK").trim().toUpperCase();
-          const formattedTime = formatHhMm(matched.stime || matched.etime) || item.takeoffTime;
+          const formattedScheduled = formatTimeHhMm(matched.stime) || item.takeoffTime;
+          const formattedRevised = formatTimeHhMm(matched.etime) || item.revisedTakeoffTime || "";
 
           return {
             ...item,
@@ -615,7 +708,8 @@
             destination: matched.arrivedKor
               ? `${matched.arrivedKor} (${destCode})`
               : item.destination,
-            takeoffTime: formattedTime,
+            takeoffTime: formattedScheduled,
+            revisedTakeoffTime: formattedRevised,
             regionGroup: originCode === "ICN" ? "ICN" : "KAC",
             departureStatusText: matched.stattxt || "",
             gate: matched.gate || ""
@@ -690,7 +784,8 @@
         return "landed";
       }
 
-      const schedMs = getScheduledTakeoffMs(item.takeoffTime, nowMs);
+      const effectiveTime = item.revisedTakeoffTime || item.takeoffTime;
+      const schedMs = getScheduledTakeoffMs(effectiveTime, nowMs);
       if (schedMs !== null) {
         const preWindowStart = schedMs - ONE_HOUR_MS;
         if (nowMs >= preWindowStart && nowMs < schedMs) {
@@ -719,6 +814,7 @@
     }
 
     function renderActionCell(item) {
+      renderTakeoffCell(item);
       const td = actionCells[item.code];
       if (!td) return;
 
@@ -901,7 +997,7 @@
         freshStatus = await checkAuxiliaryAdsb(
           item.aliases,
           prev.icao24 || "",
-          item.takeoffTime || "",
+          item.revisedTakeoffTime || item.takeoffTime || "",
           item.originCode || ""
         );
       } catch (err) {
@@ -1001,7 +1097,7 @@
         tr.innerHTML = `
           <td rowspan="2">
             <div class="flight-code">${item.code}</div>
-            <div class="takeoff-time">${item.takeoffTime || "-"}</div>
+            <div class="takeoff-cell-slot"></div>
           </td>
           <td colspan="2">${renderAirlineCellHtml(item)}</td>
           <td rowspan="2" class="action-cell"></td>
@@ -1013,6 +1109,7 @@
           <td><div class="place-main">${item.destination}</div></td>
         `;
 
+        takeoffCells[item.code] = tr.querySelector(".takeoff-cell-slot");
         actionCells[item.code] = tr.querySelector(".action-cell");
         renderActionCell(item);
 
