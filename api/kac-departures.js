@@ -4,16 +4,27 @@ function getEffectiveKacDate(requestedDate = "", now = new Date()) {
     return cleaned;
   }
 
-  // 현재 시각을 KST(UTC+9)로 변환
-  const kst = new Date(now.getTime() + 9 * 60 * 60 * 1000);
-  if (kst.getUTCHours() < 6) {
-    kst.setUTCDate(kst.getUTCDate() - 1);
+  // KST(UTC+9) 기준 06:00 이전이면 전날 기준
+  const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
+  const kst = new Date(utcMs + 9 * 3600 * 1000);
+  if (kst.getHours() < 6) {
+    kst.setDate(kst.getDate() - 1);
   }
 
-  const yyyy = kst.getUTCFullYear();
-  const mm = String(kst.getUTCMonth() + 1).padStart(2, "0");
-  const dd = String(kst.getUTCDate()).padStart(2, "0");
+  const yyyy = kst.getFullYear();
+  const mm = String(kst.getMonth() + 1).padStart(2, "0");
+  const dd = String(kst.getDate()).padStart(2, "0");
   return `${yyyy}${mm}${dd}`;
+}
+
+function normalizeServiceKey(rawKey) {
+  const trimmed = String(rawKey || "").trim();
+  if (!trimmed) return "";
+  try {
+    return encodeURIComponent(decodeURIComponent(trimmed));
+  } catch {
+    return encodeURIComponent(trimmed);
+  }
 }
 
 export default async function handler(req, res) {
@@ -26,12 +37,15 @@ export default async function handler(req, res) {
       airport = "",
       flights: flightFilter = "",
       ioFilter = "O",
-      numOfRows = "300",
+      lineType = "I",
+      schStTime = "",
+      schEdTime = "",
+      numOfRows = "500",
       pageNo = "1",
     } = req.query;
 
-    const rawKey = String(process.env.KAC_API_KEY || "").trim();
-    if (!rawKey) {
+    const encodedKey = normalizeServiceKey(process.env.KAC_API_KEY);
+    if (!encodedKey) {
       return res.status(500).json({ error: "Missing KAC_API_KEY", flights: [] });
     }
 
@@ -39,6 +53,7 @@ export default async function handler(req, res) {
     const originAirport = String(airport || "").trim().toUpperCase();
     const targetCity = String(dest || "").trim().toUpperCase();
     const desiredIo = String(ioFilter || "").trim().toUpperCase();
+    const desiredLineType = String(lineType || "").trim().toUpperCase();
     const watchFlights = new Set(
       String(flightFilter || "")
         .split(",")
@@ -46,18 +61,29 @@ export default async function handler(req, res) {
         .filter(Boolean)
     );
 
-    const params = new URLSearchParams({
+    const qs = new URLSearchParams({
       type: "json",
-      searchday: searchDate,
-      numOfRows: String(numOfRows || "300"),
+      numOfRows: String(numOfRows || "500"),
       pageNo: String(pageNo || "1"),
     });
+
     if (originAirport) {
-      params.set("airport_code", originAirport);
+      qs.set("schAirCode", originAirport);
+    }
+    if (desiredIo && desiredIo !== "ALL") {
+      qs.set("schIOType", desiredIo);
+    }
+    if (desiredLineType && desiredLineType !== "ALL") {
+      qs.set("schLineType", desiredLineType);
+    }
+    if (schStTime) {
+      qs.set("schStTime", String(schStTime).replace(/\D/g, "").slice(0, 4));
+    }
+    if (schEdTime) {
+      qs.set("schEdTime", String(schEdTime).replace(/\D/g, "").slice(0, 4));
     }
 
-    const endpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=${rawKey}&${params.toString()}`;
-
+    const endpoint = `https://apis.data.go.kr/B551178/flight-status/info?serviceKey=${encodedKey}&${qs.toString()}`;
     const upstream = await fetch(endpoint);
     const bodyText = await upstream.text();
 
@@ -112,18 +138,24 @@ export default async function handler(req, res) {
       .map((it) => {
         const scheduledTime = String(it.std || "").replace(/\D/g, "").slice(-4);
         const estimatedTime = String(it.etd || "").replace(/\D/g, "").slice(-4);
-        const remark = String(it.rmkKor || "").trim();
+        const remarkKor = String(it.rmkKor || "").trim();
+        const remarkEng = String(it.rmkEng || "").trim().toUpperCase();
         const io = String(it.io || "").trim().toUpperCase();
         const isDeparted =
-          remark.includes("출발") || (io === "O" && Boolean(estimatedTime));
+          remarkKor.includes("출발") ||
+          remarkEng.includes("DEPARTED") ||
+          (io === "O" && Boolean(estimatedTime));
         const actualTakeoffTime = isDeparted ? estimatedTime || scheduledTime : "";
 
         return {
           flightNumber: String(it.airFln || "").trim().toUpperCase(),
           flightDate: searchDate,
           airline: String(it.airlineKorean || "").trim(),
+          airlineEng: String(it.airlineEnglish || "").trim(),
           origin: String(it.airport || "").trim().toUpperCase(),
+          boardingKor: String(it.boardingKor || "").trim(),
           city: String(it.city || "").trim().toUpperCase(),
+          arrivedKor: String(it.arrivedKor || "").trim(),
           io,
           line: String(it.line || "").trim(),
           gate: it.gate ? String(it.gate).trim() : "",
@@ -131,7 +163,8 @@ export default async function handler(req, res) {
           estimatedTime,
           actualTakeoffTime,
           isDeparted,
-          remark,
+          remark: remarkKor,
+          remarkEng,
         };
       });
 
