@@ -6,6 +6,21 @@ import {
   getDeparturePollIntervalMs,
 } from "./watchlist.js";
 
+const AIRLINE_LOGOS = {
+  진에어: "jpg/jin.jpg",
+  아시아나항공: "jpg/asiana.jpg",
+  제주항공: "jpg/jeju.jpg",
+  에어로케이: "jpg/aerok.jpg",
+  대한항공: "jpg/korean.jpg",
+};
+
+const AIRPORT_NAMES = {
+  ICN: "인천",
+  PUS: "부산",
+  CJJ: "청주",
+  CRK: "클라크",
+};
+
 class WatchlistView {
   constructor(controller, elements) {
     this.controller = controller;
@@ -39,9 +54,29 @@ class WatchlistView {
     return `${digits.slice(0, 2)}:${digits.slice(2, 4)}`;
   }
 
+  _formatPlace(code) {
+    const upper = String(code || "").trim().toUpperCase();
+    const label = AIRPORT_NAMES[upper];
+    return label ? `${upper} (${label})` : upper || "-";
+  }
+
+  _renderAirlineHtml(airlineName) {
+    const name = airlineName || "";
+    const imgSrc = AIRLINE_LOGOS[name];
+    const emblemHtml = imgSrc
+      ? `<span class="airline-emblem"><img src="${imgSrc}" alt="${name}" loading="lazy" /></span>`
+      : "";
+
+    return `
+      <div class="airline-banner">
+        ${emblemHtml}
+        <span>${name || "-"}</span>
+      </div>
+    `;
+  }
+
   _bindEvents() {
     if (this.el.refreshBtn) {
-      // 수동 새로고침: 외부 API 호출 없이 현재 데이터로 시간·상태·진행률만 재계산
       this.el.refreshBtn.addEventListener("click", () => {
         this.render();
         this._setStatusText("화면 갱신됨");
@@ -52,7 +87,8 @@ class WatchlistView {
       this.el.tableBody.addEventListener("click", (e) => {
         const btn = e.target.closest("[data-show-map]");
         if (!btn) return;
-        this.selectedFlightRep = btn.getAttribute("data-show-map");
+        const rep = btn.getAttribute("data-show-map");
+        this.selectedFlightRep = this.selectedFlightRep === rep ? null : rep;
         this.render();
       });
     }
@@ -178,7 +214,7 @@ class WatchlistView {
           this._markFlightLanded(flight, nowMs);
         }
       } catch (_) {
-        // 다음 3분 주기에서 재시도
+        // 다음 주기에서 재시도
       }
     }
 
@@ -229,6 +265,19 @@ class WatchlistView {
     return `<span>${sched || "-"}</span>`;
   }
 
+  _renderStatusCellHtml(flight, status) {
+    if (status === "SHOW_MAP") {
+      return `<button type="button" class="show-map-btn" data-show-map="${flight.representative}">Show Map</button>`;
+    }
+    if (status === "착륙") {
+      return `<span class="status-badge status-landed">착륙</span>`;
+    }
+    if (status === "이륙 전") {
+      return `<span class="status-badge status-before">이륙 전</span>`;
+    }
+    return "";
+  }
+
   render() {
     const now = new Date();
     this.evaluateLocalTimeStates(now);
@@ -239,12 +288,9 @@ class WatchlistView {
     const rowsHtml = flights
       .map((f) => {
         const status = this._computeStatusLabel(f, now);
-        const statusHtml =
-          status === "SHOW_MAP"
-            ? `<button type="button" class="btn-show-map" data-show-map="${f.representative}">쇼맵</button>`
-            : `<span class="status-text">${status}</span>`;
-
-        const isSelected = this.selectedFlightRep === f.representative && f.hasActualTakeoff && !f.isLanded;
+        const statusHtml = this._renderStatusCellHtml(f, status);
+        const isSelected =
+          this.selectedFlightRep === f.representative && f.hasActualTakeoff && !f.isLanded;
         const pct = isSelected ? this._computeProgressPercent(f, now) : 0;
 
         const mapRowHtml = isSelected
@@ -267,13 +313,16 @@ class WatchlistView {
 
         return `
           <tr data-flight="${f.representative}">
-            <td>
-              <div><strong>${f.representative}</strong></div>
-              <div class="time-sub">${this._renderTimeHtml(f)}</div>
+            <td rowspan="2">
+              <div class="flight-code">${f.representative}</div>
+              <div class="takeoff-time">${this._renderTimeHtml(f)}</div>
             </td>
-            <td>${f.origin}</td>
-            <td>${CFG.destination}</td>
-            <td>${statusHtml}</td>
+            <td colspan="2">${this._renderAirlineHtml(f.airline)}</td>
+            <td rowspan="2">${statusHtml}</td>
+          </tr>
+          <tr>
+            <td><div class="place-main">${this._formatPlace(f.origin)}</div></td>
+            <td><div class="place-main">${this._formatPlace(CFG.destination)}</div></td>
           </tr>
           ${mapRowHtml}
         `;
