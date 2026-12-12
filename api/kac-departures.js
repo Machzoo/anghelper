@@ -4,7 +4,6 @@ function getEffectiveKacDate(requestedDate = "", now = new Date()) {
     return cleaned;
   }
 
-  // KST(UTC+9) 기준 06:00 이전이면 전날 기준
   const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
   const kst = new Date(utcMs + 9 * 3600 * 1000);
   if (kst.getHours() < 6) {
@@ -28,7 +27,7 @@ function normalizeServiceKey(rawKey) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "public, s-maxage=55, stale-while-revalidate=30");
+  res.setHeader("Cache-Control", "no-store");
 
   try {
     const {
@@ -36,12 +35,13 @@ export default async function handler(req, res) {
       dest = "",
       airport = "",
       flights: flightFilter = "",
-      ioFilter = "O",
-      lineType = "I",
+      ioFilter = "ALL",
+      lineType = "",
       schStTime = "",
       schEdTime = "",
       numOfRows = "500",
       pageNo = "1",
+      debug = "",
     } = req.query;
 
     const encodedKey = normalizeServiceKey(process.env.KAC_API_KEY);
@@ -87,38 +87,22 @@ export default async function handler(req, res) {
     const upstream = await fetch(endpoint);
     const bodyText = await upstream.text();
 
-    if (!upstream.ok) {
-      return res.status(502).json({
-        error: `KAC upstream status ${upstream.status}`,
-        detail: bodyText.slice(0, 300),
-        searchDate,
-        flights: [],
-      });
-    }
-
-    let raw;
+    let raw = null;
     try {
       raw = JSON.parse(bodyText);
     } catch {
       return res.status(502).json({
         error: "KAC non-JSON response",
-        detail: bodyText.slice(0, 300),
         searchDate,
+        totalCount: 0,
         flights: [],
+        ...(debug === "1" ? { rawPreview: bodyText.slice(0, 500) } : {}),
       });
     }
 
-    const headerCode = raw?.response?.header?.resultCode;
-    if (headerCode && headerCode !== "00") {
-      return res.status(502).json({
-        error: `KAC API resultCode ${headerCode}`,
-        detail: raw?.response?.header?.resultMsg || "",
-        searchDate,
-        flights: [],
-      });
-    }
-
-    const rawItems = raw?.response?.body?.items?.item;
+    const header = raw?.response?.header || {};
+    const body = raw?.response?.body || {};
+    const rawItems = body?.items?.item;
     const list = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
 
     const flights = list
@@ -170,8 +154,15 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       searchDate,
-      totalCount: raw?.response?.body?.totalCount ?? list.length,
+      totalCount: body?.totalCount ?? list.length,
       flights,
+      ...(debug === "1"
+        ? {
+            upstreamHeader: header,
+            upstreamTotalCount: body?.totalCount ?? null,
+            sampleItem: list[0] || null,
+          }
+        : {}),
     });
   } catch (err) {
     return res.status(500).json({
