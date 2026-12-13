@@ -212,10 +212,12 @@
                 <span class="menu-popup-title">앙필 제휴</span>
                 <span class="menu-popup-sub">앙필 제휴 업체 위치 및 혜택 안내</span>
               </a>
+              <!-- 비행 조회 메뉴 임시 숨김 (복구: 주석 해제)
               <a href="flight-track.html" role="menuitem">
                 <span class="menu-popup-title">비행 조회</span>
                 <span class="menu-popup-sub">관심 편명 비행 상태 및 항적 지도</span>
               </a>
+              -->
               <a href="bus.html" role="menuitem">
                 <span class="menu-popup-title">제네시스 버스</span>
                 <span class="menu-popup-sub">제네시스 버스 시간표 이미지</span>
