@@ -173,6 +173,33 @@
       border: 2px solid #ffffff;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
     }
+    .custom-pin-wrapper.selected {
+      z-index: 9999 !important;
+    }
+    .custom-pin-wrapper.selected .custom-pin {
+      transform: translateY(-10px) rotate(-45deg) scale(1.5);
+      border-color: #fde047;
+      border-width: 3px;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.55), 0 4px 12px rgba(0, 0, 0, 0.45);
+    }
+    .custom-pin-wrapper.selected::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 100%;
+      width: 56px;
+      height: 56px;
+      margin: -22px 0 0 -28px;
+      border-radius: 50%;
+      border: 3px solid rgba(239, 68, 68, 0.8);
+      background: rgba(239, 68, 68, 0.18);
+      pointer-events: none;
+      animation: pin-pulse 1.4s ease-out infinite;
+    }
+    @keyframes pin-pulse {
+      0% { transform: scale(0.35); opacity: 0.95; }
+      100% { transform: scale(1.15); opacity: 0; }
+    }
     .custom-pin span {
       transform: rotate(45deg);
       color: #ffffff;
@@ -217,16 +244,7 @@
 
       <div class="info-table-wrap" id="placeInfoWrap">
         <table class="info-table">
-          <tbody>
-            <tr>
-              <th>장소명</th>
-              <td id="infoName"></td>
-            </tr>
-            <tr>
-              <th>상세 정보</th>
-              <td id="infoDesc"></td>
-            </tr>
-          </tbody>
+          <tbody id="placeInfoBody"></tbody>
         </table>
       </div>
 
@@ -246,26 +264,34 @@
         .replace(/"/g, "&quot;");
     }
 
-    function formatDescWithLinks(text) {
-      if (!text) return "-";
+    // desc 형식: "[*지역 안내\n\n]회원 혜택\n...\n\n상세 정보\nURL"
+    function parseDesc(text) {
+      const src = String(text || "");
+      const benefitIdx = src.indexOf("회원 혜택");
+      const detailIdx = src.indexOf("상세 정보");
+
+      const area = benefitIdx > 0 ? src.slice(0, benefitIdx).trim() : "";
+      const benefitStart = benefitIdx >= 0 ? benefitIdx + "회원 혜택".length : 0;
+      const benefitEnd = detailIdx >= 0 && detailIdx > benefitIdx ? detailIdx : src.length;
+      const benefit = benefitIdx >= 0 ? src.slice(benefitStart, benefitEnd).trim() : (detailIdx < 0 ? src.trim() : "");
+      const detail = detailIdx >= 0 ? src.slice(detailIdx + "상세 정보".length).trim() : "";
+
+      return { area: area.replace(/^\*/, "").trim(), benefit, detail };
+    }
+
+    function renderLinkHtml(detail) {
+      if (!detail) return "-";
       const urlRegex = /(https?:\/\/[^\s<]+)/g;
       let result = "";
       let lastIndex = 0;
       let match;
-
-      while ((match = urlRegex.exec(text)) !== null) {
-        const plainPart = text.slice(lastIndex, match.index);
-        result += escapeHtml(plainPart);
-
-        const rawUrl = match[0];
-        const safeHref = escapeHtml(rawUrl);
-        const safeLabel = escapeHtml(rawUrl);
-        result += `<a class="info-link" href="${safeHref}" target="_blank" rel="noopener noreferrer">${safeLabel}</a>`;
-
+      while ((match = urlRegex.exec(detail)) !== null) {
+        result += escapeHtml(detail.slice(lastIndex, match.index));
+        const href = escapeHtml(match[0]);
+        result += `<a class="info-link" href="${href}" target="_blank" rel="noopener noreferrer">앙필 상세 페이지 열기 ↗</a>`;
         lastIndex = urlRegex.lastIndex;
       }
-
-      result += escapeHtml(text.slice(lastIndex));
+      result += escapeHtml(detail.slice(lastIndex));
       return result.trim() ? result : "-";
     }
 
@@ -292,12 +318,28 @@
       const searchInput = document.getElementById("placeSearch");
       const selectEl = document.getElementById("placeSelect");
       const infoWrap = document.getElementById("placeInfoWrap");
-      const infoName = document.getElementById("infoName");
-      const infoDesc = document.getElementById("infoDesc");
+      const infoBody = document.getElementById("placeInfoBody");
 
       const categories = ["전체", ...Object.keys(safeStyles)];
       let activeCategory = "전체";
       let placeByIndex = new Map();
+      const markerByKey = new Map();
+
+      let selectedMarker = null;
+
+      function selectMarker(marker) {
+        if (selectedMarker && selectedMarker !== marker) {
+          const prev = selectedMarker.getElement();
+          if (prev) prev.classList.remove("selected");
+          selectedMarker.setZIndexOffset(0);
+        }
+        selectedMarker = marker || null;
+        if (selectedMarker) {
+          const el = selectedMarker.getElement();
+          if (el) el.classList.add("selected");
+          selectedMarker.setZIndexOffset(10000);
+        }
+      }
 
       function hidePlaceInfo() {
         infoWrap.classList.remove("visible");
@@ -308,8 +350,12 @@
           hidePlaceInfo();
           return;
         }
-        infoName.textContent = place.name;
-        infoDesc.innerHTML = formatDescWithLinks(place.desc || "");
+        const { area, benefit, detail } = parseDesc(place.desc);
+        const rows = [["장소명", escapeHtml(place.name)]];
+        if (area) rows.push(["적용 지역", escapeHtml(area)]);
+        rows.push(["회원 혜택", benefit ? escapeHtml(benefit) : "-"]);
+        rows.push(["상세 정보", renderLinkHtml(detail)]);
+        infoBody.innerHTML = rows.map(([label, html]) => `<tr><th>${label}</th><td>${html}</td></tr>`).join("");
         infoWrap.classList.add("visible");
 
         if (moveMap) {
@@ -331,6 +377,8 @@
 
         markerLayer.clearLayers();
         placeByIndex.clear();
+        markerByKey.clear();
+        selectedMarker = null;
         selectEl.innerHTML = '<option value="">장소 선택 후 이동</option>';
         hidePlaceInfo();
 
@@ -340,9 +388,12 @@
             icon: createCategoryIcon(place.category)
           });
 
+          markerByKey.set(key, marker);
           marker.on("click", () => {
             selectEl.value = key;
             showPlaceInfo(place, false);
+            selectMarker(marker);
+            map.panTo([place.lat, place.lng]);
           });
 
           marker.addTo(markerLayer);
@@ -392,6 +443,7 @@
         const place = placeByIndex.get(selectEl.value);
         if (place) {
           showPlaceInfo(place, true);
+          selectMarker(markerByKey.get(selectEl.value));
         }
       });
 

@@ -9,11 +9,12 @@ export const WATCHLIST_CONFIG = {
   // 기준일 롤오버 시각 (00:00 ~ 05:59 KST는 전날 기준)
   dayRolloverHour: 6,
 
-  // 출발 조회 주기: 20:00~24:00 1분, 그 외 10분
-  peakStartHour: 20,
-  peakEndHour: 24,
+  // 출발 조회는 19:30 ~ 익일 02:30 (KST)에만 한다. 서버도 같은 시간대에만 공공 API를 호출한다.
+  // 시간대 안에서는 1분마다 우리 서버 캐시를 확인하고(공공 API 호출 수와 무관), 밖에서는 5분마다 시간대 진입만 확인한다.
+  pollWindowStartMinutes: 19 * 60 + 30,
+  pollWindowEndMinutes: 2 * 60 + 30,
   peakPollIntervalMs: 60 * 1000,
-  offPeakPollIntervalMs: 10 * 60 * 1000,
+  outsideWindowCheckIntervalMs: 5 * 60 * 1000,
 
   // 착륙 감지: 이륙 후 180분 경과 시점부터 3분 간격, 착륙 후 1시간 유지
   landingCheckAfterMinutes: 180,

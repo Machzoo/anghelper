@@ -45,13 +45,14 @@ export function isWithinScheduledWindow(scheduledTimeStr) {
   return mins >= startMins && mins <= endMins;
 }
 
-export function getDeparturePollIntervalMs(now = new Date()) {
+export function isWithinPollWindow(now = new Date()) {
   const kst = getKstNow(now);
-  const hour = kst.getHours();
-  if (hour >= CFG.peakStartHour && hour < CFG.peakEndHour) {
-    return CFG.peakPollIntervalMs;
-  }
-  return CFG.offPeakPollIntervalMs;
+  const minutes = kst.getHours() * 60 + kst.getMinutes();
+  return minutes >= CFG.pollWindowStartMinutes || minutes < CFG.pollWindowEndMinutes;
+}
+
+export function getDeparturePollIntervalMs(now = new Date()) {
+  return isWithinPollWindow(now) ? CFG.peakPollIntervalMs : CFG.outsideWindowCheckIntervalMs;
 }
 
 export class WatchlistController {
@@ -168,6 +169,11 @@ export class WatchlistController {
   async fetchDeparturesFromApi() {
     this.resetForDateIfNeeded();
 
+    // 조회 시간대 밖에서는 서버도 공공 API를 호출하지 않으므로 요청 자체를 보내지 않는다
+    if (!isWithinPollWindow()) {
+      return this.getVisibleFlights();
+    }
+
     const qs = new URLSearchParams({
       date: this.serviceDate,
       dest: CFG.destination,
@@ -184,17 +190,17 @@ export class WatchlistController {
       );
     }
 
-    for (const kacOrigin of CFG.kacAirports) {
-      if (this.hasUndepartedFlightsForOrigin(kacOrigin)) {
-        const kacQs = new URLSearchParams(qs);
-        kacQs.set("airport", kacOrigin);
-        tasks.push(
-          fetch(`/api/kac-departures?${kacQs.toString()}`)
-            .then((r) => (r.ok ? r.json() : { flights: [] }))
-            .then((data) => data.flights || [])
-            .catch(() => [])
-        );
-      }
+    // 부산·청주는 한 번의 요청으로 함께 조회 (서버가 전체 목록을 한 번만 받아 나눠 줌)
+    const kacOrigins = CFG.kacAirports.filter((o) => this.hasUndepartedFlightsForOrigin(o));
+    if (kacOrigins.length > 0) {
+      const kacQs = new URLSearchParams(qs);
+      kacQs.set("airport", kacOrigins.join(","));
+      tasks.push(
+        fetch(`/api/kac-departures?${kacQs.toString()}`)
+          .then((r) => (r.ok ? r.json() : { flights: [] }))
+          .then((data) => data.flights || [])
+          .catch(() => [])
+      );
     }
 
     if (tasks.length === 0) {

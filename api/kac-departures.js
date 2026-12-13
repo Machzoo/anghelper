@@ -62,6 +62,8 @@ async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
         ok: false,
         maskedEndpoint,
         error: `KAC detail HTTP ${upstream.status}`,
+        status: upstream.status,
+        rateLimited: upstream.status === 429,
         totalCount: 0,
         items: [],
       };
@@ -87,6 +89,8 @@ async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
         maskedEndpoint,
         error: cmmMsgHeader.errMsg || "KAC gateway error",
         code: cmmMsgHeader.returnReasonCode || "",
+        // 22: 서비스 요청 제한 횟수 초과 (하루 호출 한도)
+        rateLimited: String(cmmMsgHeader.returnReasonCode || "") === "22",
         totalCount: 0,
         items: [],
       };
@@ -100,6 +104,7 @@ async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
         maskedEndpoint,
         error: header.resultMsg || `KAC API error (${resultCode})`,
         code: String(resultCode),
+        rateLimited: String(resultCode) === "22",
         totalCount: 0,
         items: [],
       };
@@ -128,8 +133,290 @@ async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
   }
 }
 
+// ─── 조회 대상과 호출 예산 ─────────────────────────────────────────────
+// 한국공항공사 API는 날짜·공항 필터가 없고 numOfRows 최대 100건이며, 하루 호출 한도가 1,000건이다.
+// 전체 목록(약 50페이지)을 매번 받으면 하루 20회가 한계라서, 우리 편(부산·청주 → 클락 출발)이
+// 들어 있는 페이지만 기억해 두었다가 그 페이지(앞뒤 1페이지 포함)만 다시 조회한다.
+const WATCH_ORIGINS = new Set(["CJJ", "PUS"]);
+const WATCH_DEST = "CRK";
+const PAGE_SIZE = 100;
+const MAX_PAGES = 60;
+const CONCURRENCY = 5;
+const REFRESH_TTL_MS = 5 * 60 * 1000; // 서버 갱신 최소 간격 (6시간 × 6호출/회 ≈ 430호출)
+const FAIL_RETRY_MS = 30 * 1000; // 조회 실패 시 재시도 대기
+const RATE_LIMIT_BACKOFF_MS = 15 * 60 * 1000; // 429/한도 초과를 받으면 15분간 공공 API 호출 중단
+const MIN_FULL_SCAN_GAP_MS = 30 * 60 * 1000; // 전체 재탐색 최소 간격
+const MAX_FULL_SCANS_PER_DAY = 4; // 인스턴스당 하루 전체 탐색 상한
+const NARROW_RADIUS = 1; // 평소 갱신: 기억한 페이지 앞뒤 1페이지
+const WIDE_RADIUS = 4; // 편이 안 보일 때: 앞뒤 4페이지로 확장 (전체 탐색보다 훨씬 저렴)
+const MAX_WIDE_REFRESH_PER_DAY = 8; // 인스턴스당 하루 확장 갱신 상한
+const DAILY_CALL_BUDGET = 900; // 하루 한도 1,000건 중 여유분을 남기는 인스턴스별 상한
+
+// 서버 조회 허용 시간대(KST): 19:30 ~ 익일 02:30
+const POLL_START_MIN = 19 * 60 + 30;
+const POLL_END_MIN = 2 * 60 + 30;
+
+function getKstClock(now = Date.now()) {
+  const kst = new Date(now + 9 * 3600 * 1000);
+  return {
+    minutes: kst.getUTCHours() * 60 + kst.getUTCMinutes(),
+    dayKey: kst.toISOString().slice(0, 10),
+  };
+}
+
+function isInPollWindow(minutes) {
+  return minutes >= POLL_START_MIN || minutes < POLL_END_MIN;
+}
+
+let watchState = {
+  expiresAt: 0,
+  rows: new Map(), // 우리 편 행 (UFID → row)
+  pages: new Set(), // 우리 편이 들어 있는 페이지 번호
+  totalPages: 0,
+  totalCount: 0,
+  lastFullScanAt: 0,
+  maskedEndpoint: "",
+};
+let usage = { dayKey: "", calls: 0, fullScans: 0, wideRefreshes: 0 };
+let watchInflight = null;
+
+function rollUsage(dayKey) {
+  if (usage.dayKey !== dayKey) {
+    usage = { dayKey, calls: 0, fullScans: 0, wideRefreshes: 0 };
+  }
+}
+
+function canSpend(n) {
+  return usage.calls + n <= DAILY_CALL_BUDGET;
+}
+
+function isWatchedRow(row) {
+  return (
+    WATCH_ORIGINS.has(String(row.AIRPORT || "").trim().toUpperCase()) &&
+    String(row.CITY || "").trim().toUpperCase() === WATCH_DEST &&
+    String(row.IO || "").trim().toUpperCase() === "O"
+  );
+}
+
+function rowKey(row) {
+  const ufid = String(row.UFID || "").trim();
+  if (ufid) return ufid;
+  return [row.FLIGHT_DATE, row.AIR_FLN, row.AIRPORT, row.STD]
+    .map((v) => String(v || "").trim())
+    .join("_");
+}
+
+function rowFlightDate(row) {
+  return String(row.FLIGHT_DATE || "").replace(/\D/g, "").trim();
+}
+
+async function fetchPageBatch(keyParam, pages) {
+  usage.calls += pages.length;
+  return Promise.all(
+    pages.map(async (page) => ({
+      page,
+      ...(await fetchKacDetailPage({ keyParam, pageNo: page, numOfRows: PAGE_SIZE })),
+    }))
+  );
+}
+
+function collectWatched(rows, foundPages, page, items) {
+  for (const row of items) {
+    if (isWatchedRow(row)) {
+      rows.set(rowKey(row), row);
+      foundPages.add(page);
+    }
+  }
+}
+
+// 전체 페이지를 훑어 우리 편이 있는 페이지를 학습한다 (약 50호출)
+async function runFullScan(keyParam) {
+  usage.fullScans += 1;
+  const [first] = await fetchPageBatch(keyParam, [1]);
+  if (!first.ok) {
+    return { ok: false, error: first.error, rateLimited: first.rateLimited, maskedEndpoint: first.maskedEndpoint };
+  }
+
+  const totalCount = Number(first.totalCount || first.items.length);
+  const totalPages = Math.min(Math.ceil(totalCount / PAGE_SIZE), MAX_PAGES);
+  const rows = new Map();
+  const foundPages = new Set();
+  collectWatched(rows, foundPages, 1, first.items);
+
+  for (let startPage = 2; startPage <= totalPages; startPage += CONCURRENCY) {
+    const batch = [];
+    for (let p = startPage; p < startPage + CONCURRENCY && p <= totalPages; p += 1) {
+      batch.push(p);
+    }
+    const results = await fetchPageBatch(keyParam, batch);
+    const failed = results.find((r) => !r.ok);
+    if (failed) {
+      return { ok: false, error: failed.error, rateLimited: failed.rateLimited, maskedEndpoint: failed.maskedEndpoint };
+    }
+    for (const r of results) collectWatched(rows, foundPages, r.page, r.items);
+  }
+
+  return {
+    ok: true,
+    rows,
+    pages: foundPages,
+    totalPages,
+    totalCount,
+    maskedEndpoint: first.maskedEndpoint,
+  };
+}
+
+// 기억해 둔 페이지(앞뒤 1페이지 포함)만 다시 조회한다 (보통 1~4호출)
+async function runPartialRefresh(keyParam, radius = NARROW_RADIUS) {
+  const pageSet = new Set();
+  for (const p of watchState.pages) {
+    for (let q = p - radius; q <= p + radius; q += 1) {
+      if (q >= 1 && q <= watchState.totalPages) pageSet.add(q);
+    }
+  }
+  const pages = Array.from(pageSet).sort((a, b) => a - b);
+  if (!canSpend(pages.length)) {
+    return { ok: false, budget: true, error: "daily call budget reached" };
+  }
+
+  const results = await fetchPageBatch(keyParam, pages);
+  const failed = results.find((r) => !r.ok);
+  if (failed) {
+    return { ok: false, error: failed.error, rateLimited: failed.rateLimited, maskedEndpoint: failed.maskedEndpoint };
+  }
+
+  const rows = new Map();
+  const foundPages = new Set();
+  for (const r of results) collectWatched(rows, foundPages, r.page, r.items);
+
+  return {
+    ok: true,
+    rows,
+    pages: foundPages,
+    totalCount: Number(results[0]?.totalCount || watchState.totalCount),
+    maskedEndpoint: results[0]?.maskedEndpoint || watchState.maskedEndpoint,
+  };
+}
+
+function canFullScan(now) {
+  if (usage.fullScans >= MAX_FULL_SCANS_PER_DAY) return false;
+  if (watchState.lastFullScanAt && now - watchState.lastFullScanAt < MIN_FULL_SCAN_GAP_MS) {
+    return false;
+  }
+  return canSpend(watchState.totalPages || 50);
+}
+
+// 이전에 보이던 오늘 편이 사라졌거나 하나도 없으면 목록이 밀린 것으로 보고 재탐색한다
+function needsRescan(result, searchDate) {
+  if (result.rows.size === 0) return true;
+  for (const row of watchState.rows.values()) {
+    if (rowFlightDate(row) === searchDate && !result.rows.has(rowKey(row))) return true;
+  }
+  return false;
+}
+
+async function refreshWatched(keyParam, searchDate) {
+  const now = Date.now();
+  let result = null;
+  let mode = "partial";
+
+  if (watchState.pages.size > 0) {
+    result = await runPartialRefresh(keyParam, NARROW_RADIUS);
+
+    // 편이 안 보이면 목록이 밀린 것이므로, 전체 탐색 전에 범위를 넓혀 먼저 찾아본다
+    if (result.ok && needsRescan(result, searchDate) && usage.wideRefreshes < MAX_WIDE_REFRESH_PER_DAY) {
+      usage.wideRefreshes += 1;
+      const wide = await runPartialRefresh(keyParam, WIDE_RADIUS);
+      if (wide.ok) result = wide;
+    }
+
+    if (result.ok && needsRescan(result, searchDate) && canFullScan(now)) {
+      result = null;
+    }
+  }
+
+  if (!result) {
+    if (!canFullScan(now)) {
+      watchState.expiresAt = now + FAIL_RETRY_MS;
+      return { ok: false, error: "full scan not allowed (limit or budget)", mode: "blocked" };
+    }
+    mode = "full";
+    result = await runFullScan(keyParam);
+  }
+
+  if (!result.ok) {
+    watchState.expiresAt = now + (result.rateLimited ? RATE_LIMIT_BACKOFF_MS : FAIL_RETRY_MS);
+    return {
+      ok: false,
+      error: result.error,
+      rateLimited: Boolean(result.rateLimited),
+      maskedEndpoint: result.maskedEndpoint,
+      mode: "failed",
+    };
+  }
+
+  if (mode === "full") {
+    watchState.rows = result.rows;
+    watchState.pages = result.pages;
+    watchState.totalPages = result.totalPages;
+    watchState.lastFullScanAt = now;
+  } else {
+    // 다시 본 행은 갱신하고, 이번에 안 보인 행은 이전 값을 유지한다
+    const merged = new Map(watchState.rows);
+    for (const [key, row] of result.rows) merged.set(key, row);
+    watchState.rows = merged;
+    if (result.pages.size > 0) watchState.pages = result.pages;
+  }
+  watchState.totalCount = result.totalCount;
+  watchState.maskedEndpoint = result.maskedEndpoint;
+  watchState.expiresAt = now + REFRESH_TTL_MS;
+  return { ok: true, mode };
+}
+
+function snapshotWatched(mode) {
+  return {
+    ok: true,
+    mode,
+    cached: mode === "cache",
+    items: Array.from(watchState.rows.values()),
+    totalCount: watchState.totalCount,
+    maskedEndpoint: watchState.maskedEndpoint,
+    callsToday: usage.calls,
+    trackedPages: Array.from(watchState.pages).sort((a, b) => a - b),
+    wideRefreshesToday: usage.wideRefreshes,
+  };
+}
+
+// 우리 편 행을 반환한다. 조회 허용 시간 밖이면 공공 API를 호출하지 않고 저장된 값만 돌려준다.
+async function loadWatchedKacItems(keyParam, searchDate, { allowFetch }) {
+  rollUsage(getKstClock().dayKey);
+
+  if (!allowFetch) return snapshotWatched("outside");
+  if (watchState.expiresAt > Date.now()) return snapshotWatched("cache");
+  if (watchInflight) return watchInflight;
+
+  watchInflight = (async () => {
+    const refreshed = await refreshWatched(keyParam, searchDate);
+    if (!refreshed.ok && watchState.rows.size === 0) {
+      return {
+        ok: false,
+        error: refreshed.error,
+        rateLimited: Boolean(refreshed.rateLimited),
+        maskedEndpoint: refreshed.maskedEndpoint || watchState.maskedEndpoint,
+      };
+    }
+    // 실패해도 이전 값이 있으면 그대로 보여준다
+    return snapshotWatched(refreshed.ok ? refreshed.mode : "stale");
+  })().finally(() => {
+    watchInflight = null;
+  });
+
+  return watchInflight;
+}
+
 export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
+  // 공공 API는 서버에서 5분 간격으로만 갱신하고, 응답은 CDN에서 30초 공유
+  res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=30");
 
   try {
     const query = req.query || {};
@@ -153,52 +440,24 @@ export default async function handler(req, res) {
         .filter(Boolean)
     );
 
-    const pageSize = 100;
-    const maxPages = 60; // 최대 6,000건까지 탐색
-    const concurrency = 5; // 5페이지씩 병렬 호출
-
-    const first = await fetchKacDetailPage({ keyParam, pageNo: 1, numOfRows: pageSize });
-    if (!first.ok) {
+    const inWindow = isInPollWindow(getKstClock().minutes);
+    const loaded = await loadWatchedKacItems(keyParam, searchDate, { allowFetch: inWindow });
+    if (!loaded.ok) {
       return res.status(502).json({
-        error: first.error || "KAC detail fetch failed",
+        error: loaded.error || "KAC detail fetch failed",
+        rateLimited: Boolean(loaded.rateLimited),
         searchDate,
         origins: Array.from(allowedOrigins),
         dest: targetDest,
         timeWindow: { from: stTime, to: edTime },
         totalCount: 0,
         flights: [],
-        ...(query.debug === "1" ? { maskedEndpoint: first.maskedEndpoint } : {}),
+        ...(query.debug === "1" ? { maskedEndpoint: loaded.maskedEndpoint } : {}),
       });
     }
 
-    const allRawItems = [...first.items];
-    const reportedTotal = Number(first.totalCount || allRawItems.length);
-    const totalPages = Math.min(Math.ceil(reportedTotal / pageSize), maxPages);
-
-    for (let startPage = 2; startPage <= totalPages; startPage += concurrency) {
-      const batchPages = [];
-      for (let p = startPage; p < startPage + concurrency && p <= totalPages; p += 1) {
-        batchPages.push(p);
-      }
-
-      const batchResults = await Promise.all(
-        batchPages.map((p) => fetchKacDetailPage({ keyParam, pageNo: p, numOfRows: pageSize }))
-      );
-
-      let emptyCount = 0;
-      for (const r of batchResults) {
-        if (r.ok && Array.isArray(r.items) && r.items.length > 0) {
-          allRawItems.push(...r.items);
-        } else {
-          emptyCount += 1;
-        }
-      }
-
-      // 배치 전체가 비어 있으면 더 이상 데이터가 없는 것이므로 조기 종료
-      if (emptyCount === batchPages.length) {
-        break;
-      }
-    }
+    const allRawItems = loaded.items;
+    const reportedTotal = loaded.totalCount;
 
     const filtered = allRawItems.filter((row) => {
       const fln = String(row.AIR_FLN || "").trim().toUpperCase();
@@ -237,8 +496,8 @@ export default async function handler(req, res) {
 
       // 같은 날짜·출발지·도착지·예정시각·출도착구분 기준으로 공동운항 묶음(예: LJ641 + KE5765)
       const groupKey = `${flightDate}_${origin}_${city}_${std}_${io}`;
+      // 변경시간(ETD)만 있는 지연편은 이륙이 아니므로 비고(출발/이륙/DEPARTED)로만 판정
       const isDeparted =
-        Boolean(etd) ||
         remarkKor.includes("출발") ||
         remarkKor.includes("이륙") ||
         remarkEng.includes("DEPARTED");
@@ -308,10 +567,14 @@ export default async function handler(req, res) {
       dest: targetDest,
       timeWindow: { from: stTime, to: edTime },
       totalCount: flights.length,
+      outsideWindow: !inWindow,
       flights,
       ...(query.debug === "1"
         ? {
-            maskedEndpoint: first.maskedEndpoint,
+            maskedEndpoint: loaded.maskedEndpoint,
+            mode: loaded.mode,
+            callsToday: loaded.callsToday,
+            trackedPages: loaded.trackedPages,
             upstreamTotalCount: reportedTotal,
             rawFetched: allRawItems.length,
             filteredBeforeGroup: filtered.length,
