@@ -39,55 +39,93 @@ function parseAirportSet(rawValue, defaultAirports = []) {
   return new Set(tokens.length > 0 ? tokens : defaultAirports);
 }
 
-async function fetchKacDetail({ keyParam, origin, dest, searchDate }) {
+async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 1000 }) {
   const qs = new URLSearchParams();
-  qs.set("pageNo", "1");
-  qs.set("numOfRows", "1000");
+  qs.set("pageNo", String(pageNo));
+  qs.set("numOfRows", String(numOfRows));
   qs.set("type", "json");
-  if (origin) qs.set("schAirCode", origin);
-  if (dest) qs.set("schArrvAirCode", dest);
-  if (searchDate) qs.set("schDate", searchDate);
 
   const queryStr = qs.toString();
   const baseUrl = "https://apis.data.go.kr/B551178/flight-status/detail";
   const endpoint = `${baseUrl}?serviceKey=${keyParam}&${queryStr}`;
   const maskedEndpoint = `${baseUrl}?serviceKey=MASKED&${queryStr}`;
 
-  const upstream = await fetch(endpoint);
-  const bodyText = await upstream.text();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
 
-  let raw = null;
   try {
-    raw = JSON.parse(bodyText);
-  } catch {
+    const upstream = await fetch(endpoint, { signal: controller.signal });
+    const bodyText = await upstream.text();
+
+    if (!upstream.ok) {
+      return {
+        ok: false,
+        maskedEndpoint,
+        error: `KAC detail HTTP ${upstream.status}`,
+        totalCount: 0,
+        items: [],
+      };
+    }
+
+    let raw = null;
+    try {
+      raw = JSON.parse(bodyText);
+    } catch {
+      return {
+        ok: false,
+        maskedEndpoint,
+        error: "KAC detail non-JSON response",
+        totalCount: 0,
+        items: [],
+      };
+    }
+
+    const cmmMsgHeader = raw?.OpenAPI_ServiceResponse?.cmmMsgHeader || null;
+    if (cmmMsgHeader) {
+      return {
+        ok: false,
+        maskedEndpoint,
+        error: cmmMsgHeader.errMsg || "KAC gateway error",
+        code: cmmMsgHeader.returnReasonCode || "",
+        totalCount: 0,
+        items: [],
+      };
+    }
+
+    const header = raw?.response?.header || {};
+    const resultCode = header.resultCode;
+    if (resultCode && String(resultCode) !== "00" && String(resultCode) !== "0") {
+      return {
+        ok: false,
+        maskedEndpoint,
+        error: header.resultMsg || `KAC API error (${resultCode})`,
+        code: String(resultCode),
+        totalCount: 0,
+        items: [],
+      };
+    }
+
+    const body = raw?.response?.body || {};
+    const rawItems = body?.items?.item;
+    const items = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
+
+    return {
+      ok: true,
+      maskedEndpoint,
+      totalCount: Number(body?.totalCount ?? items.length),
+      items,
+    };
+  } catch (err) {
     return {
       ok: false,
       maskedEndpoint,
-      error: "KAC detail non-JSON response",
+      error: err && err.name === "AbortError" ? "KAC detail fetch timeout" : String(err?.message || err),
+      totalCount: 0,
       items: [],
     };
+  } finally {
+    clearTimeout(timer);
   }
-
-  const cmmMsgHeader = raw?.OpenAPI_ServiceResponse?.cmmMsgHeader || null;
-  if (cmmMsgHeader) {
-    return {
-      ok: false,
-      maskedEndpoint,
-      error: cmmMsgHeader.errMsg || "KAC gateway error",
-      code: cmmMsgHeader.returnReasonCode || "",
-      items: [],
-    };
-  }
-
-  const body = raw?.response?.body || raw?.body || {};
-  const rawItems = body?.items?.item || raw?.items || [];
-  const items = Array.isArray(rawItems) ? rawItems : rawItems ? [rawItems] : [];
-
-  return {
-    ok: true,
-    maskedEndpoint,
-    items,
-  };
 }
 
 module.exports = async function handler(req, res) {
@@ -101,7 +139,6 @@ module.exports = async function handler(req, res) {
     }
 
     const searchDate = getEffectiveKacDate(query.date);
-    // 기본 출발지: 청주(CJJ), 김해(PUS) / 기본 도착지: 클락(CRK)
     const allowedOrigins = parseAirportSet(query.airport || query.schAirCode, ["CJJ", "PUS"]);
     const targetDest = String(query.dest || query.arrAirport || "CRK")
       .trim()
@@ -116,95 +153,107 @@ module.exports = async function handler(req, res) {
         .filter(Boolean)
     );
 
-    // 출발 공항별로 병렬 조회
-    const originList = Array.from(allowedOrigins);
-    const responses = await Promise.all(
-      originList.map((origin) =>
-        fetchKacDetail({
-          keyParam,
-          origin,
-          dest: targetDest,
-          searchDate,
-        })
-      )
-    );
+    const first = await fetchKacDetail({ keyParam, pageNo: 1, numOfRows: 1000 });
+    if (!first.ok) {
+      return res.status(502).json({
+        error: first.error || "KAC detail fetch failed",
+        searchDate,
+        origins: Array.from(allowedOrigins),
+        dest: targetDest,
+        timeWindow: { from: stTime, to: edTime },
+        totalCount: 0,
+        flights: [],
+        ...(query.debug === "1" ? { maskedEndpoint: first.maskedEndpoint } : {}),
+      });
+    }
 
-    const rawCombined = [];
-    for (const r of responses) {
-      if (r.ok && Array.isArray(r.items)) {
-        rawCombined.push(...r.items);
+    const allRawItems = [...first.items];
+    const reportedTotal = Number(first.totalCount || allRawItems.length);
+    const batchSize = first.items.length || 1000;
+
+    if (reportedTotal > allRawItems.length && batchSize > 0) {
+      const totalPages = Math.min(Math.ceil(reportedTotal / batchSize), 6);
+      const extraPages = [];
+      for (let p = 2; p <= totalPages; p += 1) {
+        extraPages.push(p);
+      }
+
+      if (extraPages.length > 0) {
+        const rest = await Promise.all(
+          extraPages.map((p) => fetchKacDetail({ keyParam, pageNo: p, numOfRows: batchSize }))
+        );
+        for (const r of rest) {
+          if (r.ok && Array.isArray(r.items)) {
+            allRawItems.push(...r.items);
+          }
+        }
       }
     }
 
-    // 1. 출발지(CJJ/PUS), 도착지(CRK), 날짜(searchDate), 출발편(O), 시간대(2000~2359) 엄격 필터링
-    const filtered = rawCombined.filter((row) => {
-      const fln = String(row.AIR_FLN ?? row.airFln ?? "").trim().toUpperCase();
-      const master = String(row.MASTER_FLIGHT ?? row.masterFlight ?? "").trim().toUpperCase();
-      const origin = String(row.AIRPORT ?? row.airport ?? "").trim().toUpperCase();
-      const city = String(row.CITY ?? row.city ?? "").trim().toUpperCase();
-      const io = String(row.IO ?? row.io ?? "").trim().toUpperCase();
-      const flightDate = String(row.FLIGHT_DATE ?? row.flightDate ?? "")
-        .replace(/\D/g, "")
-        .trim();
-      const std = normalizeTime4(row.STD ?? row.std, "");
+    const filtered = allRawItems.filter((row) => {
+      const fln = String(row.AIR_FLN || "").trim().toUpperCase();
+      const origin = String(row.AIRPORT || "").trim().toUpperCase();
+      const city = String(row.CITY || "").trim().toUpperCase();
+      const io = String(row.IO || "").trim().toUpperCase();
+      const flightDate = String(row.FLIGHT_DATE || "").replace(/\D/g, "").trim();
+      const std = normalizeTime4(row.STD, "");
 
       if (flightDate && flightDate !== searchDate) return false;
       if (allowedOrigins.size > 0 && !allowedOrigins.has(origin)) return false;
       if (targetDest && city !== targetDest) return false;
       if (desiredIo && desiredIo !== "ALL" && io !== desiredIo) return false;
       if (std && (std < stTime || std > edTime)) return false;
-      if (watchFlights.size > 0 && !watchFlights.has(fln) && !watchFlights.has(master)) {
-        return false;
-      }
+      if (watchFlights.size > 0 && !watchFlights.has(fln)) return false;
 
       return true;
     });
 
-    // 2. 공동운항 그룹화 (진에어/대한항공 등 마스터 편명 기준으로 1개 행에 통합)
     const groupMap = new Map();
 
     for (const row of filtered) {
-      const fln = String(row.AIR_FLN ?? row.airFln ?? "").trim().toUpperCase();
-      const master = String(row.MASTER_FLIGHT ?? row.masterFlight ?? "").trim().toUpperCase();
-      const origin = String(row.AIRPORT ?? row.airport ?? "").trim().toUpperCase();
-      const city = String(row.CITY ?? row.city ?? "").trim().toUpperCase();
-      const std = normalizeTime4(row.STD ?? row.std, "");
-      const etd = normalizeTime4(row.ETD ?? row.etd, "");
-      const atd = normalizeTime4(row.ATD ?? row.atd, "");
-      const airlineKor = String(row.AIRLINE_KOREAN ?? row.airlineKorean ?? "").trim();
-      const airlineEng = String(row.AIRLINE_ENGLISH ?? row.airlineEnglish ?? "").trim();
-      const remarkKor = String(row.RMK_KOR ?? row.rmkKor ?? "").trim();
-      const remarkEng = String(row.RMK_ENG ?? row.rmkEng ?? "").trim().toUpperCase();
-      const gate = String(row.GATE ?? row.gate ?? "").trim();
-      const flightDate = String(row.FLIGHT_DATE ?? row.flightDate ?? searchDate)
-        .replace(/\D/g, "")
-        .trim();
+      const ufid = String(row.UFID || "").trim();
+      const fln = String(row.AIR_FLN || "").trim().toUpperCase();
+      const origin = String(row.AIRPORT || "").trim().toUpperCase();
+      const city = String(row.CITY || "").trim().toUpperCase();
+      const std = normalizeTime4(row.STD, "");
+      const etd = normalizeTime4(row.ETD, "");
+      const io = String(row.IO || "O").trim().toUpperCase();
+      const flightDate = String(row.FLIGHT_DATE || searchDate).replace(/\D/g, "").trim();
+      const airlineKor = String(row.AIRLINE_KOREAN || "").trim();
+      const airlineEng = String(row.AIRLINE_ENGLISH || "").trim();
+      const remarkKor = String(row.RMK_KOR || "").trim();
+      const remarkEng = String(row.RMK_ENG || "").trim().toUpperCase();
+      const gate = String(row.GATE || "").trim();
 
-      const groupKey = `${origin}_${city}_${std}_${master || fln}`;
-      const isMasterRow = !master || fln === master;
+      const groupKey = `${flightDate}_${origin}_${city}_${std}_${io}`;
       const isDeparted =
-        Boolean(atd) ||
+        Boolean(etd) ||
         remarkKor.includes("출발") ||
         remarkKor.includes("이륙") ||
         remarkEng.includes("DEPARTED");
 
       if (!groupMap.has(groupKey)) {
         groupMap.set(groupKey, {
-          flightNumber: master || fln,
+          ufid,
+          flightNumber: fln,
           flightNumbers: [],
           airlines: [],
           flightDate,
           airline: airlineKor,
           airlineEng,
           origin,
-          boardingKor: String(row.BOARDING_KOR ?? row.boardingKor ?? "").trim(),
+          boardingKor: String(row.BOARDING_KOR || "").trim(),
+          boardingEng: String(row.BOARDING_ENG || "").trim(),
           city,
-          arrivedKor: String(row.ARRIVED_KOR ?? row.arrivedKor ?? "").trim(),
-          io: String(row.IO ?? row.io ?? "O").trim().toUpperCase(),
+          arrivedKor: String(row.ARRIVED_KOR || "").trim(),
+          arrivedEng: String(row.ARRIVED_ENG || "").trim(),
+          io,
+          line: String(row.LINE || "").trim(),
+          lineCode: String(row.LINE_CODE || "").trim(),
           gate,
           scheduledTime: std,
           estimatedTime: etd,
-          actualTakeoffTime: atd || (isDeparted ? etd || std : ""),
+          actualTakeoffTime: isDeparted ? etd || std : "",
           isDeparted,
           remark: remarkKor,
           remarkEng,
@@ -214,13 +263,7 @@ module.exports = async function handler(req, res) {
       const entry = groupMap.get(groupKey);
 
       if (fln && !entry.flightNumbers.includes(fln)) {
-        if (isMasterRow) {
-          entry.flightNumbers.unshift(fln);
-          if (airlineKor) entry.airline = airlineKor;
-          if (airlineEng) entry.airlineEng = airlineEng;
-        } else {
-          entry.flightNumbers.push(fln);
-        }
+        entry.flightNumbers.push(fln);
       }
 
       const airlineObj = {
@@ -228,19 +271,15 @@ module.exports = async function handler(req, res) {
         name: airlineKor || airlineEng,
         nameEng: airlineEng || airlineKor,
         flightNumber: fln,
-        isMaster: isMasterRow,
+        isMaster: entry.airlines.length === 0,
       };
 
       if (airlineObj.name && !entry.airlines.some((a) => a.flightNumber === fln)) {
-        if (isMasterRow) {
-          entry.airlines.unshift(airlineObj);
-        } else {
-          entry.airlines.push(airlineObj);
-        }
+        entry.airlines.push(airlineObj);
       }
 
-      if (!entry.actualTakeoffTime && (atd || (isDeparted && (etd || std)))) {
-        entry.actualTakeoffTime = atd || etd || std;
+      if (!entry.actualTakeoffTime && isDeparted) {
+        entry.actualTakeoffTime = etd || std;
       }
       if (!entry.estimatedTime && etd) entry.estimatedTime = etd;
       if (!entry.remark && remarkKor) entry.remark = remarkKor;
@@ -254,15 +293,17 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json({
       searchDate,
-      origins: originList,
+      origins: Array.from(allowedOrigins),
       dest: targetDest,
+      timeWindow: { from: stTime, to: edTime },
       totalCount: flights.length,
       flights,
       ...(query.debug === "1"
         ? {
-            rawFetched: rawCombined.length,
+            maskedEndpoint: first.maskedEndpoint,
+            upstreamTotalCount: reportedTotal,
+            rawFetched: allRawItems.length,
             filteredBeforeGroup: filtered.length,
-            endpoints: responses.map((r) => r.maskedEndpoint),
           }
         : {}),
     });
