@@ -4,6 +4,7 @@ import {
   getKstNow,
   parseTimeToServiceMinutes,
   getDeparturePollIntervalMs,
+  isWithinPollWindow,
 } from "./watchlist.js";
 
 const AIRLINE_LOGOS = {
@@ -112,6 +113,12 @@ class WatchlistView {
   async runDeparturePollCycle() {
     if (this.controller.areAllTargetFlightsDeparted()) {
       this.render();
+      return;
+    }
+
+    if (!isWithinPollWindow()) {
+      this.render();
+      this._setStatusText("대기 중 (조회 시간 19:30~02:30)");
       return;
     }
 

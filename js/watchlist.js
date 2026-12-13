@@ -45,13 +45,14 @@ export function isWithinScheduledWindow(scheduledTimeStr) {
   return mins >= startMins && mins <= endMins;
 }
 
-export function getDeparturePollIntervalMs(now = new Date()) {
+export function isWithinPollWindow(now = new Date()) {
   const kst = getKstNow(now);
-  const hour = kst.getHours();
-  if (hour >= CFG.peakStartHour && hour < CFG.peakEndHour) {
-    return CFG.peakPollIntervalMs;
-  }
-  return CFG.offPeakPollIntervalMs;
+  const minutes = kst.getHours() * 60 + kst.getMinutes();
+  return minutes >= CFG.pollWindowStartMinutes || minutes < CFG.pollWindowEndMinutes;
+}
+
+export function getDeparturePollIntervalMs(now = new Date()) {
+  return isWithinPollWindow(now) ? CFG.peakPollIntervalMs : CFG.outsideWindowCheckIntervalMs;
 }
 
 export class WatchlistController {
@@ -167,6 +168,11 @@ export class WatchlistController {
 
   async fetchDeparturesFromApi() {
     this.resetForDateIfNeeded();
+
+    // 조회 시간대 밖에서는 서버도 공공 API를 호출하지 않으므로 요청 자체를 보내지 않는다
+    if (!isWithinPollWindow()) {
+      return this.getVisibleFlights();
+    }
 
     const qs = new URLSearchParams({
       date: this.serviceDate,
