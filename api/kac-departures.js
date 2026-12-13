@@ -128,8 +128,73 @@ async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
   }
 }
 
+const RAW_CACHE_TTL_MS = 60 * 1000;
+const PAGE_SIZE = 100;
+const MAX_PAGES = 60; // 최대 6,000건까지 탐색
+const CONCURRENCY = 5; // 5페이지씩 병렬 호출
+
+let rawCache = { expiresAt: 0, items: [], totalCount: 0, maskedEndpoint: "" };
+let rawInflight = null;
+
+// KAC 전체 목록을 받아 서버 메모리에 캐시 (부산·청주 동시 요청과 다수 사용자가 한 번의 조회를 공유)
+async function loadAllKacItems(keyParam) {
+  if (rawCache.expiresAt > Date.now()) {
+    return { ok: true, cached: true, ...rawCache };
+  }
+  if (rawInflight) return rawInflight;
+
+  rawInflight = (async () => {
+    const first = await fetchKacDetailPage({ keyParam, pageNo: 1, numOfRows: PAGE_SIZE });
+    if (!first.ok) {
+      return { ok: false, error: first.error, maskedEndpoint: first.maskedEndpoint };
+    }
+
+    const items = [...first.items];
+    const totalCount = Number(first.totalCount || items.length);
+    const totalPages = Math.min(Math.ceil(totalCount / PAGE_SIZE), MAX_PAGES);
+
+    for (let startPage = 2; startPage <= totalPages; startPage += CONCURRENCY) {
+      const batchPages = [];
+      for (let p = startPage; p < startPage + CONCURRENCY && p <= totalPages; p += 1) {
+        batchPages.push(p);
+      }
+
+      const batchResults = await Promise.all(
+        batchPages.map((p) => fetchKacDetailPage({ keyParam, pageNo: p, numOfRows: PAGE_SIZE }))
+      );
+
+      let emptyCount = 0;
+      for (const r of batchResults) {
+        if (r.ok && Array.isArray(r.items) && r.items.length > 0) {
+          items.push(...r.items);
+        } else {
+          emptyCount += 1;
+        }
+      }
+
+      // 배치 전체가 비어 있으면 더 이상 데이터가 없는 것이므로 조기 종료
+      if (emptyCount === batchPages.length) {
+        break;
+      }
+    }
+
+    rawCache = {
+      expiresAt: Date.now() + RAW_CACHE_TTL_MS,
+      items,
+      totalCount,
+      maskedEndpoint: first.maskedEndpoint,
+    };
+    return { ok: true, cached: false, ...rawCache };
+  })().finally(() => {
+    rawInflight = null;
+  });
+
+  return rawInflight;
+}
+
 export default async function handler(req, res) {
-  res.setHeader("Cache-Control", "no-store");
+  // 공공 API 원본은 서버에서 60초 캐시하고, 응답은 CDN에서 30초 공유
+  res.setHeader("Cache-Control", "public, s-maxage=30, stale-while-revalidate=30");
 
   try {
     const query = req.query || {};
@@ -153,52 +218,22 @@ export default async function handler(req, res) {
         .filter(Boolean)
     );
 
-    const pageSize = 100;
-    const maxPages = 60; // 최대 6,000건까지 탐색
-    const concurrency = 5; // 5페이지씩 병렬 호출
-
-    const first = await fetchKacDetailPage({ keyParam, pageNo: 1, numOfRows: pageSize });
-    if (!first.ok) {
+    const loaded = await loadAllKacItems(keyParam);
+    if (!loaded.ok) {
       return res.status(502).json({
-        error: first.error || "KAC detail fetch failed",
+        error: loaded.error || "KAC detail fetch failed",
         searchDate,
         origins: Array.from(allowedOrigins),
         dest: targetDest,
         timeWindow: { from: stTime, to: edTime },
         totalCount: 0,
         flights: [],
-        ...(query.debug === "1" ? { maskedEndpoint: first.maskedEndpoint } : {}),
+        ...(query.debug === "1" ? { maskedEndpoint: loaded.maskedEndpoint } : {}),
       });
     }
 
-    const allRawItems = [...first.items];
-    const reportedTotal = Number(first.totalCount || allRawItems.length);
-    const totalPages = Math.min(Math.ceil(reportedTotal / pageSize), maxPages);
-
-    for (let startPage = 2; startPage <= totalPages; startPage += concurrency) {
-      const batchPages = [];
-      for (let p = startPage; p < startPage + concurrency && p <= totalPages; p += 1) {
-        batchPages.push(p);
-      }
-
-      const batchResults = await Promise.all(
-        batchPages.map((p) => fetchKacDetailPage({ keyParam, pageNo: p, numOfRows: pageSize }))
-      );
-
-      let emptyCount = 0;
-      for (const r of batchResults) {
-        if (r.ok && Array.isArray(r.items) && r.items.length > 0) {
-          allRawItems.push(...r.items);
-        } else {
-          emptyCount += 1;
-        }
-      }
-
-      // 배치 전체가 비어 있으면 더 이상 데이터가 없는 것이므로 조기 종료
-      if (emptyCount === batchPages.length) {
-        break;
-      }
-    }
+    const allRawItems = loaded.items;
+    const reportedTotal = loaded.totalCount;
 
     const filtered = allRawItems.filter((row) => {
       const fln = String(row.AIR_FLN || "").trim().toUpperCase();
@@ -311,7 +346,8 @@ export default async function handler(req, res) {
       flights,
       ...(query.debug === "1"
         ? {
-            maskedEndpoint: first.maskedEndpoint,
+            maskedEndpoint: loaded.maskedEndpoint,
+            cachedRaw: Boolean(loaded.cached),
             upstreamTotalCount: reportedTotal,
             rawFetched: allRawItems.length,
             filteredBeforeGroup: filtered.length,

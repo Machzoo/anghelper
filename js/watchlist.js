@@ -184,17 +184,17 @@ export class WatchlistController {
       );
     }
 
-    for (const kacOrigin of CFG.kacAirports) {
-      if (this.hasUndepartedFlightsForOrigin(kacOrigin)) {
-        const kacQs = new URLSearchParams(qs);
-        kacQs.set("airport", kacOrigin);
-        tasks.push(
-          fetch(`/api/kac-departures?${kacQs.toString()}`)
-            .then((r) => (r.ok ? r.json() : { flights: [] }))
-            .then((data) => data.flights || [])
-            .catch(() => [])
-        );
-      }
+    // 부산·청주는 한 번의 요청으로 함께 조회 (서버가 전체 목록을 한 번만 받아 나눠 줌)
+    const kacOrigins = CFG.kacAirports.filter((o) => this.hasUndepartedFlightsForOrigin(o));
+    if (kacOrigins.length > 0) {
+      const kacQs = new URLSearchParams(qs);
+      kacQs.set("airport", kacOrigins.join(","));
+      tasks.push(
+        fetch(`/api/kac-departures?${kacQs.toString()}`)
+          .then((r) => (r.ok ? r.json() : { flights: [] }))
+          .then((data) => data.flights || [])
+          .catch(() => [])
+      );
     }
 
     if (tasks.length === 0) {
