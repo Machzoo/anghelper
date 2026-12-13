@@ -156,6 +156,12 @@
       color: var(--muted);
       font-weight: 500;
     }
+    .budget-usd-estimate {
+      margin-top: 6px;
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
     .result-section {
       margin-top: 4px;
     }
@@ -258,7 +264,7 @@
         </div>
       </div>
 
-      <p class="block-title">총 사용예산 입력 (지폐 보유 기준)</p>
+      <p class="block-title">총 사용예산 입력</p>
       <div class="budget-grid">
         <div class="field">
           <label for="krwBudget">원화 예산 (KRW)</label>
@@ -272,19 +278,7 @@
             />
             <span class="korean-unit-tag" id="krwKoreanText">100만원</span>
           </div>
-        </div>
-        <div class="field">
-          <label for="usdBudget">달러 지폐 예산 (USD)</label>
-          <div class="input-with-unit">
-            <input
-              type="text"
-              inputmode="numeric"
-              id="usdBudget"
-              placeholder="예: 500 (없으면 비워두기)"
-              value=""
-            />
-            <span class="korean-unit-tag empty" id="usdKoreanText">0달러</span>
-          </div>
+          <div class="budget-usd-estimate" id="krwUsdEstimate">현재 달러 기준 약 - 달러</div>
         </div>
       </div>
 
@@ -316,9 +310,8 @@
     const phpInput = document.getElementById("phpRate");
     const grandmaInput = document.getElementById("grandmaRate");
     const krwBudgetInput = document.getElementById("krwBudget");
-    const usdBudgetInput = document.getElementById("usdBudget");
     const krwKoreanText = document.getElementById("krwKoreanText");
-    const usdKoreanText = document.getElementById("usdKoreanText");
+    const krwUsdEstimate = document.getElementById("krwUsdEstimate");
     const rateStatus = document.getElementById("rateStatus");
     const rateBaseTimeNote = document.getElementById("rateBaseTimeNote");
 
@@ -406,100 +399,48 @@
       const grandmaRate = parseFloat(grandmaInput.value) || 0;
 
       const krwBudget = updateBudgetInputDisplay(krwBudgetInput, krwKoreanText, "원");
-      const usdBudget = updateBudgetInputDisplay(usdBudgetInput, usdKoreanText, "달러");
-      const hasKrw = krwBudget > 0;
-      const hasUsd = usdBudget > 0;
 
-      const krwGrandmaPeso = (prefRate > 0 && grandmaRate > 0)
-        ? (krwBudget / prefRate) * grandmaRate
-        : 0;
-      const krwTravelogPeso = phpRate > 0 ? (krwBudget / phpRate) : 0;
-      const usdGrandmaPeso = usdBudget * grandmaRate;
+      // 원화 → 달러(우대율 적용) → 할머니 환전 / 원화 → 트래블로그
+      const krwUsd = prefRate > 0 ? krwBudget / prefRate : 0;
+      const krwGrandmaPeso = krwUsd * grandmaRate;
+      const krwTravelogPeso = phpRate > 0 ? krwBudget / phpRate : 0;
 
-      rightCard.classList.remove("disabled-box");
+      krwUsdEstimate.textContent =
+        krwBudget > 0 && krwUsd > 0
+          ? `현재 달러 기준 약 $${formatNum(krwUsd, 2)}`
+          : "현재 달러 기준 약 - 달러";
 
-      // 1. 둘 다 비어있을 때
-      if (!hasKrw && !hasUsd) {
-        leftCardLabel.textContent = "할머니 환전 기준";
+      leftCardLabel.textContent = "달러 환전 → 할머니 환전";
+      rightCardLabel.textContent = "트래블로그 환전";
+
+      if (krwBudget <= 0) {
         leftCardValue.textContent = "- ₱";
-        leftCardSub.textContent = "예산을 입력해 주세요.";
-
-        rightCardLabel.textContent = "트래블로그 기준";
+        leftCardSub.textContent = "원화 예산을 입력해 주세요.";
         rightCardValue.textContent = "- ₱";
-        rightCardSub.textContent = "예산을 입력해 주세요.";
-
-        resultBanner.textContent = "원화 예산 또는 달러 지폐 예산을 입력해 주세요.";
+        rightCardSub.textContent = "원화 예산을 입력해 주세요.";
+        resultBanner.textContent = "원화 예산을 입력해 주세요.";
         return;
       }
 
-      // 2. 달러 지폐만 입력한 경우
-      if (!hasKrw && hasUsd) {
-        leftCardLabel.textContent = "달러 지폐 → 할머니 환전";
-        leftCardValue.textContent = `${formatNum(usdGrandmaPeso, 1)} ₱`;
-        leftCardSub.textContent = `보유 달러 $${formatNum(usdBudget, 0)} × ${formatNum(grandmaRate, 2)} PHP`;
+      leftCardValue.textContent = `${formatNum(krwGrandmaPeso, 1)} ₱`;
+      leftCardSub.textContent = `$${formatNum(krwUsd, 2)} × ${formatNum(grandmaRate, 2)} PHP`;
 
-        rightCard.classList.add("disabled-box");
-        rightCardLabel.textContent = "달러 지폐 → 트래블로그";
-        rightCardValue.textContent = "사용 불가";
-        rightCardSub.textContent = "현금 달러 지폐는 트래블로그 직접 사용이 불가합니다.";
+      rightCardValue.textContent = `${formatNum(krwTravelogPeso, 1)} ₱`;
+      rightCardSub.textContent = `${formatNum(krwBudget, 0)}원 ÷ ${formatNum(phpRate, 2)} KRW/PHP`;
 
+      const diff = Math.abs(krwGrandmaPeso - krwTravelogPeso);
+      const krwDiff = diff * phpRate;
+
+      if (krwGrandmaPeso === 0 || krwTravelogPeso === 0) {
+        resultBanner.textContent = "환율 값을 입력해 주세요.";
+      } else if (krwTravelogPeso > krwGrandmaPeso) {
         resultBanner.textContent =
-          `달러 지폐 $${formatNum(usdBudget, 0)} 할머니 환전 시 총 ${formatNum(usdGrandmaPeso, 1)} ₱ 수령 예상`;
-        return;
-      }
-
-      // 3. 원화 예산만 입력한 경우
-      if (hasKrw && !hasUsd) {
-        const krwGrandmaUsd = prefRate > 0 ? (krwBudget / prefRate) : 0;
-
-        leftCardLabel.textContent = "원화 → 달러 이중환전 (할머니 예상환율)";
-        leftCardValue.textContent = `${formatNum(krwGrandmaPeso, 1)} ₱`;
-        leftCardSub.textContent = `환산 달러: 약 $${formatNum(krwGrandmaUsd, 2)}`;
-
-        rightCardLabel.textContent = "원화 → 트래블로그";
-        rightCardValue.textContent = `${formatNum(krwTravelogPeso, 1)} ₱`;
-        rightCardSub.textContent = `투입 원화: ${formatNum(krwBudget, 0)} 원`;
-
-        const diff = Math.abs(krwGrandmaPeso - krwTravelogPeso);
-        const krwDiff = diff * phpRate;
-
-        if (krwGrandmaPeso === 0 || krwTravelogPeso === 0) {
-          resultBanner.textContent = "환율 값을 입력해 주세요.";
-        } else if (krwTravelogPeso > krwGrandmaPeso) {
-          resultBanner.textContent =
-            `총 예산 기준 → 원화 트래블로그가 약 ${formatNum(diff, 1)} ₱ (약 ${formatNum(krwDiff, 0)}원 상당) 더 유리`;
-        } else if (krwGrandmaPeso > krwTravelogPeso) {
-          resultBanner.textContent =
-            `총 예산 기준 → 달러 이중환전(할머니 예상환율)이 약 ${formatNum(diff, 1)} ₱ (약 ${formatNum(krwDiff, 0)}원 상당) 더 유리`;
-        } else {
-          resultBanner.textContent = "두 방식의 예상 페소가 동일합니다.";
-        }
-        return;
-      }
-
-      // 4. 원화 + 달러 모두 입력한 경우
-      const totalAllGrandma = usdGrandmaPeso + krwGrandmaPeso;
-      const totalMixed = usdGrandmaPeso + krwTravelogPeso;
-
-      leftCardLabel.textContent = "달러 할머니 환전 + 원화 달러 이중환전";
-      leftCardValue.textContent = `${formatNum(totalAllGrandma, 1)} ₱`;
-      leftCardSub.textContent = `달러 ${formatNum(usdGrandmaPeso, 1)} ₱ + 원화 ${formatNum(krwGrandmaPeso, 1)} ₱`;
-
-      rightCardLabel.textContent = "달러 할머니 환전 + 원화 트래블로그";
-      rightCardValue.textContent = `${formatNum(totalMixed, 1)} ₱`;
-      rightCardSub.textContent = `달러 ${formatNum(usdGrandmaPeso, 1)} ₱ + 트래블로그 ${formatNum(krwTravelogPeso, 1)} ₱`;
-
-      const totalDiff = Math.abs(totalAllGrandma - totalMixed);
-      const totalKrwDiff = totalDiff * phpRate;
-
-      if (totalMixed > totalAllGrandma) {
+          `총 예산 기준 → 트래블로그가 약 ${formatNum(diff, 1)} ₱ (약 ${formatNum(krwDiff, 0)}원 상당) 더 유리`;
+      } else if (krwGrandmaPeso > krwTravelogPeso) {
         resultBanner.textContent =
-          `총 예산 기준 → 달러 할머니 환전 + 원화 트래블로그 조합이 약 ${formatNum(totalDiff, 1)} ₱ (약 ${formatNum(totalKrwDiff, 0)}원 상당) 더 유리`;
-      } else if (totalAllGrandma > totalMixed) {
-        resultBanner.textContent =
-          `총 예산 기준 → 달러·원화 모두 할머니 환전 조합이 약 ${formatNum(totalDiff, 1)} ₱ (약 ${formatNum(totalKrwDiff, 0)}원 상당) 더 유리`;
+          `총 예산 기준 → 달러 환전 후 할머니 환전이 약 ${formatNum(diff, 1)} ₱ (약 ${formatNum(krwDiff, 0)}원 상당) 더 유리`;
       } else {
-        resultBanner.textContent = "총 예산 기준 두 조합의 예상 페소가 동일합니다.";
+        resultBanner.textContent = "두 방식의 예상 페소가 동일합니다.";
       }
     }
 
@@ -567,7 +508,7 @@
       calculateExchange();
     }
 
-    [usdInput, phpInput, grandmaInput, krwBudgetInput, usdBudgetInput].forEach((el) => {
+    [usdInput, phpInput, grandmaInput, krwBudgetInput].forEach((el) => {
       el.addEventListener("input", calculateExchange);
     });
 
