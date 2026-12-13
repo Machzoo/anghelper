@@ -15,6 +15,15 @@ const AIRLINE_LOGOS = {
   대한항공: "jpg/korean.jpg",
 };
 
+// 코드쉐어 편명 접두어 → 항공사명 (공동운항 표시용)
+const AIRLINE_BY_PREFIX = {
+  KE: "대한항공",
+  LJ: "진에어",
+  OZ: "아시아나항공",
+  "7C": "제주항공",
+  RF: "에어로케이",
+};
+
 const AIRPORT_NAMES = {
   ICN: "인천",
   PUS: "부산",
@@ -61,7 +70,35 @@ class WatchlistView {
     return label ? `${upper} (${label})` : upper || "-";
   }
 
-  _renderAirlineHtml(airlineName) {
+  // 대표편명 + 공동운항 편명 (예: LJ45 / KE5763)
+  _getDisplayCodes(flight) {
+    const codes = [flight.representative];
+    for (const code of flight.codeshares || []) {
+      if (code && !codes.includes(code)) codes.push(code);
+    }
+    return codes;
+  }
+
+  _renderFlightCodeHtml(flight) {
+    const parts = this._getDisplayCodes(flight).map(
+      (code) => `<span class="code-part">${code}</span>`
+    );
+    return `<div class="flight-code">${parts.join('<span class="code-sep"> / </span>')}</div>`;
+  }
+
+  // 운항 항공사 + 공동운항 항공사 (예: 진에어 / 대한항공)
+  _getAirlineNames(flight) {
+    const names = [];
+    if (flight.airline) names.push(flight.airline);
+    for (const code of flight.codeshares || []) {
+      const prefix = (String(code).match(/^[A-Z0-9]{2}/) || [""])[0];
+      const name = AIRLINE_BY_PREFIX[prefix];
+      if (name && !names.includes(name)) names.push(name);
+    }
+    return names;
+  }
+
+  _renderAirlineBannerHtml(airlineName) {
     const name = airlineName || "";
     const imgSrc = AIRLINE_LOGOS[name];
     const emblemHtml = imgSrc
@@ -74,6 +111,13 @@ class WatchlistView {
         <span>${name || "-"}</span>
       </div>
     `;
+  }
+
+  _renderAirlineHtml(flight) {
+    const names = this._getAirlineNames(flight);
+    if (names.length === 0) return this._renderAirlineBannerHtml("");
+    const banners = names.map((n) => this._renderAirlineBannerHtml(n));
+    return `<div class="airline-list">${banners.join('<span class="airline-sep">/</span>')}</div>`;
   }
 
   _bindEvents() {
@@ -322,10 +366,10 @@ class WatchlistView {
         return `
           <tr data-flight="${f.representative}">
             <td rowspan="2">
-              <div class="flight-code">${f.representative}</div>
+              ${this._renderFlightCodeHtml(f)}
               <div class="takeoff-time">${this._renderTimeHtml(f)}</div>
             </td>
-            <td colspan="2">${this._renderAirlineHtml(f.airline)}</td>
+            <td colspan="2">${this._renderAirlineHtml(f)}</td>
             <td rowspan="2">${statusHtml}</td>
           </tr>
           <tr>
