@@ -7,6 +7,7 @@ const BASE_URL = "https://apis.data.go.kr/B551177/StatusOfPassengerFlightsDeOdp"
 const WATCH_DEST = "CRK";
 const REFRESH_TTL_MS = 3 * 60 * 1000;
 const FAIL_RETRY_MS = 30 * 1000;
+const RATE_LIMIT_BACKOFF_MS = 15 * 60 * 1000; // 429/한도 초과를 받으면 15분간 공공 API 호출 중단
 const DAILY_CALL_BUDGET = 450; // 하루 한도 500건 중 여유분을 남기는 인스턴스별 상한
 
 const POLL_START_MIN = 19 * 60 + 30;
@@ -106,8 +107,15 @@ async function fetchIcnFlights(serviceKey, searchDate) {
 
     try {
       const upstream = await fetch(endpoint);
+      if (upstream.status === 429) {
+        return { ok: false, error: "ICN rate limited (HTTP 429)", rateLimited: true };
+      }
       if (!upstream.ok) continue;
       const parsed = JSON.parse(await upstream.text());
+      // 22: 서비스 요청 제한 횟수 초과 (하루 호출 한도)
+      if (String(parsed?.OpenAPI_ServiceResponse?.cmmMsgHeader?.returnReasonCode || "") === "22") {
+        return { ok: false, error: "ICN daily quota exceeded", rateLimited: true };
+      }
       if (parsed?.response?.body) {
         return { ok: true, flights: toFlights(parseItems(parsed)) };
       }
@@ -129,9 +137,10 @@ async function refreshDate(serviceKey, searchDate) {
   }
 
   // 실패하면 잠시 쉬고, 이전 값이 있으면 그대로 보여준다
-  cacheByDate.set(searchDate, { expiresAt: now + FAIL_RETRY_MS, flights: prev?.flights || [] });
+  const retryMs = result.rateLimited ? RATE_LIMIT_BACKOFF_MS : FAIL_RETRY_MS;
+  cacheByDate.set(searchDate, { expiresAt: now + retryMs, flights: prev?.flights || [] });
   if (prev?.flights?.length) return { ok: true, flights: prev.flights, stale: true };
-  return { ok: false, error: result.error };
+  return { ok: false, error: result.error, rateLimited: Boolean(result.rateLimited) };
 }
 
 export default async function handler(req, res) {
@@ -169,7 +178,7 @@ export default async function handler(req, res) {
 
     const result = await pending;
     if (!result.ok) {
-      return res.status(502).json({ error: result.error, flights: [] });
+      return res.status(502).json({ error: result.error, rateLimited: Boolean(result.rateLimited), flights: [] });
     }
     return res.status(200).json({ flights: result.flights, ...(result.stale ? { stale: true } : {}) });
   } catch (err) {

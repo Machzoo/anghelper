@@ -62,6 +62,8 @@ async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
         ok: false,
         maskedEndpoint,
         error: `KAC detail HTTP ${upstream.status}`,
+        status: upstream.status,
+        rateLimited: upstream.status === 429,
         totalCount: 0,
         items: [],
       };
@@ -87,6 +89,8 @@ async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
         maskedEndpoint,
         error: cmmMsgHeader.errMsg || "KAC gateway error",
         code: cmmMsgHeader.returnReasonCode || "",
+        // 22: 서비스 요청 제한 횟수 초과 (하루 호출 한도)
+        rateLimited: String(cmmMsgHeader.returnReasonCode || "") === "22",
         totalCount: 0,
         items: [],
       };
@@ -100,6 +104,7 @@ async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
         maskedEndpoint,
         error: header.resultMsg || `KAC API error (${resultCode})`,
         code: String(resultCode),
+        rateLimited: String(resultCode) === "22",
         totalCount: 0,
         items: [],
       };
@@ -139,6 +144,7 @@ const MAX_PAGES = 60;
 const CONCURRENCY = 5;
 const REFRESH_TTL_MS = 5 * 60 * 1000; // 서버 갱신 최소 간격 (6시간 × 6호출/회 ≈ 430호출)
 const FAIL_RETRY_MS = 30 * 1000; // 조회 실패 시 재시도 대기
+const RATE_LIMIT_BACKOFF_MS = 15 * 60 * 1000; // 429/한도 초과를 받으면 15분간 공공 API 호출 중단
 const MIN_FULL_SCAN_GAP_MS = 30 * 60 * 1000; // 전체 재탐색 최소 간격
 const MAX_FULL_SCANS_PER_DAY = 4; // 인스턴스당 하루 전체 탐색 상한
 const NARROW_RADIUS = 1; // 평소 갱신: 기억한 페이지 앞뒤 1페이지
@@ -228,7 +234,7 @@ async function runFullScan(keyParam) {
   usage.fullScans += 1;
   const [first] = await fetchPageBatch(keyParam, [1]);
   if (!first.ok) {
-    return { ok: false, error: first.error, maskedEndpoint: first.maskedEndpoint };
+    return { ok: false, error: first.error, rateLimited: first.rateLimited, maskedEndpoint: first.maskedEndpoint };
   }
 
   const totalCount = Number(first.totalCount || first.items.length);
@@ -245,7 +251,7 @@ async function runFullScan(keyParam) {
     const results = await fetchPageBatch(keyParam, batch);
     const failed = results.find((r) => !r.ok);
     if (failed) {
-      return { ok: false, error: failed.error, maskedEndpoint: failed.maskedEndpoint };
+      return { ok: false, error: failed.error, rateLimited: failed.rateLimited, maskedEndpoint: failed.maskedEndpoint };
     }
     for (const r of results) collectWatched(rows, foundPages, r.page, r.items);
   }
@@ -276,7 +282,7 @@ async function runPartialRefresh(keyParam, radius = NARROW_RADIUS) {
   const results = await fetchPageBatch(keyParam, pages);
   const failed = results.find((r) => !r.ok);
   if (failed) {
-    return { ok: false, error: failed.error, maskedEndpoint: failed.maskedEndpoint };
+    return { ok: false, error: failed.error, rateLimited: failed.rateLimited, maskedEndpoint: failed.maskedEndpoint };
   }
 
   const rows = new Map();
@@ -339,8 +345,14 @@ async function refreshWatched(keyParam, searchDate) {
   }
 
   if (!result.ok) {
-    watchState.expiresAt = now + FAIL_RETRY_MS;
-    return { ok: false, error: result.error, maskedEndpoint: result.maskedEndpoint, mode: "failed" };
+    watchState.expiresAt = now + (result.rateLimited ? RATE_LIMIT_BACKOFF_MS : FAIL_RETRY_MS);
+    return {
+      ok: false,
+      error: result.error,
+      rateLimited: Boolean(result.rateLimited),
+      maskedEndpoint: result.maskedEndpoint,
+      mode: "failed",
+    };
   }
 
   if (mode === "full") {
@@ -389,6 +401,7 @@ async function loadWatchedKacItems(keyParam, searchDate, { allowFetch }) {
       return {
         ok: false,
         error: refreshed.error,
+        rateLimited: Boolean(refreshed.rateLimited),
         maskedEndpoint: refreshed.maskedEndpoint || watchState.maskedEndpoint,
       };
     }
@@ -432,6 +445,7 @@ export default async function handler(req, res) {
     if (!loaded.ok) {
       return res.status(502).json({
         error: loaded.error || "KAC detail fetch failed",
+        rateLimited: Boolean(loaded.rateLimited),
         searchDate,
         origins: Array.from(allowedOrigins),
         dest: targetDest,
