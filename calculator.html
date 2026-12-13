@@ -454,6 +454,9 @@
       }
     }
 
+    // 하나은행 매매기준율 대비 시장환율 보정 (2026-11-16~12-11, 19영업일 기준 페소 비율 평균 1.0029 / 중앙값 1.0022)
+    const PHP_BANK_ADJUST = 1.0025;
+
     async function fetchLiveRates() {
       rateStatus.textContent = "환율 조회 중...";
       const ts = Date.now();
@@ -488,7 +491,7 @@
         if (krwPerUsd && phpPerUsd) {
           const usdToPhp = Number(phpPerUsd);
           usdInput.value = Number(krwPerUsd).toFixed(2);
-          phpInput.value = Number(krwPerUsd / usdToPhp).toFixed(2);
+          phpInput.value = Number((krwPerUsd / usdToPhp) * PHP_BANK_ADJUST).toFixed(2);
           grandmaInput.value = (usdToPhp - 0.39).toFixed(2);
 
           const effectiveDate = baseDate && !isNaN(baseDate.getTime()) ? baseDate : new Date();
@@ -496,7 +499,7 @@
 
           rateStatus.textContent = `고시 기준: ${baseTimeText}`;
           rateBaseTimeNote.textContent =
-            "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다. 달러 환전 시 우대율 90%를 적용했습니다.";
+            "* 해외 갱신 데이터 기준이므로 네이버 환율과 오차가 존재합니다. 페소 환율은 하나은행 고시 기준에 맞춰 약 0.25% 보정했습니다. 달러 환전 시 우대율 90%를 적용했습니다.";
         } else {
           throw new Error("Missing data");
         }
