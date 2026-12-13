@@ -14,6 +14,8 @@ export default async function handler(req, res) {
       from_time: "0000",
       to_time: "2400",
       airport_code: String(dest || "CRK").toUpperCase(),
+      // S: 예정시간 기준 조회 (기본값 E는 변경시간 기준이라 자정을 넘겨 지연된 편이 누락될 수 있음)
+      inqtimechcd: "S",
       numOfRows: "100",
       pageNo: "1",
     });
