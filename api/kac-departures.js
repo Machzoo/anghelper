@@ -128,7 +128,7 @@ async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
   }
 }
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
 
   try {
@@ -324,4 +324,4 @@ module.exports = async function handler(req, res) {
       flights: [],
     });
   }
-};
+}
