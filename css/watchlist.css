@@ -197,6 +197,24 @@ table.flight-table tbody tr.group-start td {
   font-weight: 800;
 }
 
+/* 편명 아래 시간 표시: 예정(기본) → 변경(취소선+변경시간) → 이륙(취소선+이륙시간) */
+.takeoff-time .time-strike {
+  text-decoration: line-through;
+  color: var(--muted);
+  opacity: 0.65;
+  font-weight: 600;
+}
+
+.takeoff-time .time-est {
+  color: #b45309;
+  font-weight: 800;
+}
+
+.takeoff-time .time-actual {
+  color: #15803d;
+  font-weight: 800;
+}
+
 .airline-banner {
   display: inline-flex;
   align-items: center;

@@ -237,8 +237,8 @@ export default async function handler(req, res) {
 
       // 같은 날짜·출발지·도착지·예정시각·출도착구분 기준으로 공동운항 묶음(예: LJ641 + KE5765)
       const groupKey = `${flightDate}_${origin}_${city}_${std}_${io}`;
+      // 변경시간(ETD)만 있는 지연편은 이륙이 아니므로 비고(출발/이륙/DEPARTED)로만 판정
       const isDeparted =
-        Boolean(etd) ||
         remarkKor.includes("출발") ||
         remarkKor.includes("이륙") ||
         remarkEng.includes("DEPARTED");

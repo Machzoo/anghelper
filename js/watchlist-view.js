@@ -250,14 +250,15 @@ class WatchlistView {
     const est = this._formatTimeDisplay(flight.estimatedTime);
     const actual = this._formatTimeDisplay(flight.actualTakeoffTime);
 
+    // 1) 실제 이륙시간이 있으면: 예정시간 취소선 + 이륙시간
     if (actual) {
-      const struck =
-        est && est !== sched
-          ? `<span class="time-strike">${sched}</span> <span class="time-strike">${est}</span>`
-          : `<span class="time-strike">${sched}</span>`;
-      return `${struck} <strong class="time-actual">${actual}</strong>`;
+      if (sched && actual !== sched) {
+        return `<span class="time-strike">${sched}</span> <strong class="time-actual">${actual}</strong>`;
+      }
+      return `<strong class="time-actual">${actual}</strong>`;
     }
 
+    // 2) 변경시간이 있으면: 예정시간 취소선 + 변경시간
     if (est && est !== sched) {
       return `<span class="time-strike">${sched}</span> <span class="time-est">${est}</span>`;
     }
