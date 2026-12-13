@@ -39,7 +39,7 @@ function parseAirportSet(rawValue, defaultAirports = []) {
   return new Set(tokens.length > 0 ? tokens : defaultAirports);
 }
 
-async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 1000 }) {
+async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 100 }) {
   const qs = new URLSearchParams();
   qs.set("pageNo", String(pageNo));
   qs.set("numOfRows", String(numOfRows));
@@ -61,6 +61,8 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 1000 }) {
       return {
         ok: false,
         maskedEndpoint,
+        upstreamStatus: upstream.status,
+        bodyPreview: bodyText.slice(0, 500),
         error: `KAC detail HTTP ${upstream.status}`,
         totalCount: 0,
         items: [],
@@ -74,6 +76,8 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 1000 }) {
       return {
         ok: false,
         maskedEndpoint,
+        upstreamStatus: upstream.status,
+        bodyPreview: bodyText.slice(0, 500),
         error: "KAC detail non-JSON response",
         totalCount: 0,
         items: [],
@@ -85,6 +89,8 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 1000 }) {
       return {
         ok: false,
         maskedEndpoint,
+        upstreamStatus: upstream.status,
+        bodyPreview: bodyText.slice(0, 500),
         error: cmmMsgHeader.errMsg || "KAC gateway error",
         code: cmmMsgHeader.returnReasonCode || "",
         totalCount: 0,
@@ -98,6 +104,8 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 1000 }) {
       return {
         ok: false,
         maskedEndpoint,
+        upstreamStatus: upstream.status,
+        bodyPreview: bodyText.slice(0, 500),
         error: header.resultMsg || `KAC API error (${resultCode})`,
         code: String(resultCode),
         totalCount: 0,
@@ -112,6 +120,7 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 1000 }) {
     return {
       ok: true,
       maskedEndpoint,
+      upstreamStatus: upstream.status,
       totalCount: Number(body?.totalCount ?? items.length),
       items,
     };
@@ -153,7 +162,7 @@ module.exports = async function handler(req, res) {
         .filter(Boolean)
     );
 
-    const first = await fetchKacDetail({ keyParam, pageNo: 1, numOfRows: 1000 });
+    const first = await fetchKacDetail({ keyParam, pageNo: 1, numOfRows: 100 });
     if (!first.ok) {
       return res.status(502).json({
         error: first.error || "KAC detail fetch failed",
@@ -163,16 +172,22 @@ module.exports = async function handler(req, res) {
         timeWindow: { from: stTime, to: edTime },
         totalCount: 0,
         flights: [],
-        ...(query.debug === "1" ? { maskedEndpoint: first.maskedEndpoint } : {}),
+        ...(query.debug === "1"
+          ? {
+              maskedEndpoint: first.maskedEndpoint,
+              upstreamStatus: first.upstreamStatus ?? null,
+              bodyPreview: first.bodyPreview ?? null,
+            }
+          : {}),
       });
     }
 
     const allRawItems = [...first.items];
     const reportedTotal = Number(first.totalCount || allRawItems.length);
-    const batchSize = first.items.length || 1000;
+    const batchSize = first.items.length || 100;
 
     if (reportedTotal > allRawItems.length && batchSize > 0) {
-      const totalPages = Math.min(Math.ceil(reportedTotal / batchSize), 6);
+      const totalPages = Math.min(Math.ceil(reportedTotal / batchSize), 10);
       const extraPages = [];
       for (let p = 2; p <= totalPages; p += 1) {
         extraPages.push(p);
@@ -180,7 +195,7 @@ module.exports = async function handler(req, res) {
 
       if (extraPages.length > 0) {
         const rest = await Promise.all(
-          extraPages.map((p) => fetchKacDetail({ keyParam, pageNo: p, numOfRows: batchSize }))
+          extraPages.map((p) => fetchKacDetail({ keyParam, pageNo: p, numOfRows: 100 }))
         );
         for (const r of rest) {
           if (r.ok && Array.isArray(r.items)) {
