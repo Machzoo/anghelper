@@ -235,10 +235,10 @@ const partnerPlaces = [
   },
   {
     category: "식당",
-    name: "민이네 중화반점",
+    name: "민이네 중국집",
     lat: 15.166589,
     lng: 120.585935,
-    desc: "회원 혜택\n10% 할인 (1000페소 이상 시)\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=22&sca=%EC%8B%9D%EB%8B%B9"
+    desc: "회원 혜택\n5% 할인\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=22&sca=%EC%8B%9D%EB%8B%B9"
   },
   {
     category: "식당",
