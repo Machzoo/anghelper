@@ -39,7 +39,7 @@ function parseAirportSet(rawValue, defaultAirports = []) {
   return new Set(tokens.length > 0 ? tokens : defaultAirports);
 }
 
-async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 100 }) {
+async function fetchKacDetailPage({ keyParam, pageNo = 1, numOfRows = 100 }) {
   const qs = new URLSearchParams();
   qs.set("pageNo", String(pageNo));
   qs.set("numOfRows", String(numOfRows));
@@ -61,8 +61,6 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 100 }) {
       return {
         ok: false,
         maskedEndpoint,
-        upstreamStatus: upstream.status,
-        bodyPreview: bodyText.slice(0, 500),
         error: `KAC detail HTTP ${upstream.status}`,
         totalCount: 0,
         items: [],
@@ -76,8 +74,6 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 100 }) {
       return {
         ok: false,
         maskedEndpoint,
-        upstreamStatus: upstream.status,
-        bodyPreview: bodyText.slice(0, 500),
         error: "KAC detail non-JSON response",
         totalCount: 0,
         items: [],
@@ -89,8 +85,6 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 100 }) {
       return {
         ok: false,
         maskedEndpoint,
-        upstreamStatus: upstream.status,
-        bodyPreview: bodyText.slice(0, 500),
         error: cmmMsgHeader.errMsg || "KAC gateway error",
         code: cmmMsgHeader.returnReasonCode || "",
         totalCount: 0,
@@ -104,8 +98,6 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 100 }) {
       return {
         ok: false,
         maskedEndpoint,
-        upstreamStatus: upstream.status,
-        bodyPreview: bodyText.slice(0, 500),
         error: header.resultMsg || `KAC API error (${resultCode})`,
         code: String(resultCode),
         totalCount: 0,
@@ -120,7 +112,6 @@ async function fetchKacDetail({ keyParam, pageNo = 1, numOfRows = 100 }) {
     return {
       ok: true,
       maskedEndpoint,
-      upstreamStatus: upstream.status,
       totalCount: Number(body?.totalCount ?? items.length),
       items,
     };
@@ -162,7 +153,11 @@ module.exports = async function handler(req, res) {
         .filter(Boolean)
     );
 
-    const first = await fetchKacDetail({ keyParam, pageNo: 1, numOfRows: 100 });
+    const pageSize = 100;
+    const maxPages = 60; // 최대 6,000건까지 탐색
+    const concurrency = 5; // 5페이지씩 병렬 호출
+
+    const first = await fetchKacDetailPage({ keyParam, pageNo: 1, numOfRows: pageSize });
     if (!first.ok) {
       return res.status(502).json({
         error: first.error || "KAC detail fetch failed",
@@ -172,36 +167,36 @@ module.exports = async function handler(req, res) {
         timeWindow: { from: stTime, to: edTime },
         totalCount: 0,
         flights: [],
-        ...(query.debug === "1"
-          ? {
-              maskedEndpoint: first.maskedEndpoint,
-              upstreamStatus: first.upstreamStatus ?? null,
-              bodyPreview: first.bodyPreview ?? null,
-            }
-          : {}),
+        ...(query.debug === "1" ? { maskedEndpoint: first.maskedEndpoint } : {}),
       });
     }
 
     const allRawItems = [...first.items];
     const reportedTotal = Number(first.totalCount || allRawItems.length);
-    const batchSize = first.items.length || 100;
+    const totalPages = Math.min(Math.ceil(reportedTotal / pageSize), maxPages);
 
-    if (reportedTotal > allRawItems.length && batchSize > 0) {
-      const totalPages = Math.min(Math.ceil(reportedTotal / batchSize), 10);
-      const extraPages = [];
-      for (let p = 2; p <= totalPages; p += 1) {
-        extraPages.push(p);
+    for (let startPage = 2; startPage <= totalPages; startPage += concurrency) {
+      const batchPages = [];
+      for (let p = startPage; p < startPage + concurrency && p <= totalPages; p += 1) {
+        batchPages.push(p);
       }
 
-      if (extraPages.length > 0) {
-        const rest = await Promise.all(
-          extraPages.map((p) => fetchKacDetail({ keyParam, pageNo: p, numOfRows: 100 }))
-        );
-        for (const r of rest) {
-          if (r.ok && Array.isArray(r.items)) {
-            allRawItems.push(...r.items);
-          }
+      const batchResults = await Promise.all(
+        batchPages.map((p) => fetchKacDetailPage({ keyParam, pageNo: p, numOfRows: pageSize }))
+      );
+
+      let emptyCount = 0;
+      for (const r of batchResults) {
+        if (r.ok && Array.isArray(r.items) && r.items.length > 0) {
+          allRawItems.push(...r.items);
+        } else {
+          emptyCount += 1;
         }
+      }
+
+      // 배치 전체가 비어 있으면 더 이상 데이터가 없는 것이므로 조기 종료
+      if (emptyCount === batchPages.length) {
+        break;
       }
     }
 
@@ -240,6 +235,7 @@ module.exports = async function handler(req, res) {
       const remarkEng = String(row.RMK_ENG || "").trim().toUpperCase();
       const gate = String(row.GATE || "").trim();
 
+      // 같은 날짜·출발지·도착지·예정시각·출도착구분 기준으로 공동운항 묶음(예: LJ641 + KE5765)
       const groupKey = `${flightDate}_${origin}_${city}_${std}_${io}`;
       const isDeparted =
         Boolean(etd) ||
