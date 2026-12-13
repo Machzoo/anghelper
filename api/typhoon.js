@@ -81,17 +81,34 @@ function normalize(feature) {
   };
 }
 
+const ALERT_LEVELS = ["Green", "Orange", "Red"]; // GDACS는 alertlevel을 하나씩만 받는다
+const FETCH_TIMEOUT_MS = 8000;
+
+async function fetchLevel(level, from, to) {
+  const url =
+    `${GDACS_URL}?eventlist=TC&alertlevel=${level}` +
+    `&fromDate=${fmtDate(from)}&toDate=${fmtDate(to)}&pageSize=100&pageNumber=1`;
+  const res = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
+  });
+  if (!res.ok) throw new Error(`GDACS ${level} HTTP ${res.status}`);
+  const text = await res.text();
+  if (!text.trim()) return [];
+  const data = JSON.parse(text);
+  return Array.isArray(data?.features) ? data.features : [];
+}
+
 async function loadFromGdacs() {
   const now = new Date();
   const from = new Date(now.getTime() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
-  const url =
-    `${GDACS_URL}?eventlist=TC&fromdate=${fmtDate(from)}&todate=${fmtDate(now)}` +
-    `&alertlevel=Green;Orange;Red`;
 
-  const res = await fetch(url, { headers: { Accept: "application/json" } });
-  if (!res.ok) throw new Error(`GDACS HTTP ${res.status}`);
-  const data = await res.json();
-  const features = Array.isArray(data?.features) ? data.features : [];
+  const results = await Promise.allSettled(ALERT_LEVELS.map((l) => fetchLevel(l, from, now)));
+  const ok = results.filter((r) => r.status === "fulfilled");
+  if (ok.length === 0) {
+    throw new Error(results[0].reason?.message || "GDACS request failed");
+  }
+  const features = ok.flatMap((r) => r.value);
 
   const activeAfter = now.getTime() - ACTIVE_WITHIN_HOURS * 60 * 60 * 1000;
   const storms = features
