@@ -453,12 +453,101 @@
         return { latestMag: Number.isFinite(mag) ? mag : 0 };
       }
 
+      // 태풍 조회: 서버를 거치지 않고 브라우저에서 GDACS를 직접 호출한다 (서버 경유 시 시간 초과 발생)
+      const GDACS_URL = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/SEARCH";
+      const TYPHOON_CACHE_KEY = "gdacsTyphoonV1";
+      const TYPHOON_CACHE_MS = 30 * 60 * 1000;
+      const TYPHOON_LOOKBACK_DAYS = 10;
+      const TYPHOON_ACTIVE_HOURS = 36;
+      const TYPHOON_RADIUS_KM = 2500;
+
+      function bearingText(lat1, lng1, lat2, lng2) {
+        const rad = (d) => (d * Math.PI) / 180;
+        const y = Math.sin(rad(lng2 - lng1)) * Math.cos(rad(lat2));
+        const x = Math.cos(rad(lat1)) * Math.sin(rad(lat2)) -
+          Math.sin(rad(lat1)) * Math.cos(rad(lat2)) * Math.cos(rad(lng2 - lng1));
+        const deg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+        return ["북", "북동", "동", "남동", "남", "남서", "서", "북서"][Math.round(deg / 45) % 8];
+      }
+
+      // GDACS 시각은 UTC인데 시간대 표기가 없어서 Z를 붙여 해석한다
+      function parseGdacsTime(v) {
+        if (!v) return null;
+        const t = Date.parse(/[zZ]|[+-]\d\d:?\d\d$/.test(v) ? v : `${v}Z`);
+        return Number.isFinite(t) ? t : null;
+      }
+
+      async function fetchGdacsLevel(level, from, to) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        try {
+          const url = `${GDACS_URL}?eventlist=TC&alertlevel=${level}` +
+            `&fromDate=${from}&toDate=${to}&pageSize=100&pageNumber=1`;
+          const res = await fetch(url, { signal: ctrl.signal });
+          if (!res.ok) throw new Error(`GDACS ${level} HTTP ${res.status}`);
+          const text = await res.text();
+          if (!text.trim()) return []; // 204: 해당 등급 태풍 없음
+          const data = JSON.parse(text);
+          return Array.isArray(data?.features) ? data.features : [];
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      async function loadTyphoonStorms() {
+        try {
+          const cached = JSON.parse(localStorage.getItem(TYPHOON_CACHE_KEY) || "null");
+          if (cached && Date.now() - cached.at < TYPHOON_CACHE_MS) return cached.storms;
+        } catch (e) { /* 저장소를 못 쓰면 그냥 새로 조회 */ }
+
+        const now = new Date();
+        const to = now.toISOString().slice(0, 10);
+        const from = new Date(now.getTime() - TYPHOON_LOOKBACK_DAYS * 86400000).toISOString().slice(0, 10);
+        const results = await Promise.allSettled(
+          ["Green", "Orange", "Red"].map((lv) => fetchGdacsLevel(lv, from, to))
+        );
+        if (results.every((r) => r.status === "rejected")) {
+          throw new Error(results[0].reason?.message || "GDACS request failed");
+        }
+
+        const activeAfter = now.getTime() - TYPHOON_ACTIVE_HOURS * 3600000;
+        const storms = results
+          .filter((r) => r.status === "fulfilled")
+          .flatMap((r) => r.value)
+          .map((f) => {
+            const p = f?.properties || {};
+            const c = f?.geometry?.coordinates;
+            if (!Array.isArray(c) || c.length < 2) return null;
+            const lng = Number(c[0]);
+            const lat = Number(c[1]);
+            if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+            const modified = parseGdacsTime(p.datemodified) ?? parseGdacsTime(p.todate);
+            const affectsPH = (Array.isArray(p.affectedcountries) ? p.affectedcountries : [])
+              .some((x) => x?.iso3 === "PHL" || x?.iso2 === "PH") || /philippines/i.test(String(p.country || ""));
+            const sev = p.severitydata || {};
+            return {
+              name: String(p.eventname || p.name || "").replace(/^Tropical Cyclone\s+/i, ""),
+              alertLevel: p.alertlevel || p.episodealertlevel || "Green",
+              distanceKm: Math.round(distanceKm(LAT, LNG, lat, lng)),
+              direction: bearingText(LAT, LNG, lat, lng),
+              windKmh: sev.severityunit === "km/h" && Number.isFinite(Number(sev.severity))
+                ? Math.round(Number(sev.severity)) : null,
+              affectsPH,
+              active: String(p.iscurrent).toLowerCase() === "true" || (modified && modified >= activeAfter)
+            };
+          })
+          .filter(Boolean)
+          .filter((s) => s.active && (s.affectsPH || s.distanceKm <= TYPHOON_RADIUS_KM))
+          .sort((x, y) => x.distanceKm - y.distanceKm);
+
+        try {
+          localStorage.setItem(TYPHOON_CACHE_KEY, JSON.stringify({ at: Date.now(), storms }));
+        } catch (e) { /* 무시 */ }
+        return storms;
+      }
+
       async function fetchTyphoon() {
-        const res = await fetch("/api/typhoon");
-        if (!res.ok) throw new Error("Typhoon fetch failed");
-        const data = await res.json();
-        if (!data.ok) throw new Error("Typhoon data error");
-        const storms = data.storms || [];
+        const storms = await loadTyphoonStorms();
 
         if (storms.length === 0) {
           document.getElementById("statusTyphoonValue").textContent = "태풍 없음";
