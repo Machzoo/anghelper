@@ -173,6 +173,33 @@
       border: 2px solid #ffffff;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
     }
+    .custom-pin-wrapper.selected {
+      z-index: 9999 !important;
+    }
+    .custom-pin-wrapper.selected .custom-pin {
+      transform: translateY(-10px) rotate(-45deg) scale(1.5);
+      border-color: #fde047;
+      border-width: 3px;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.55), 0 4px 12px rgba(0, 0, 0, 0.45);
+    }
+    .custom-pin-wrapper.selected::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 100%;
+      width: 56px;
+      height: 56px;
+      margin: -22px 0 0 -28px;
+      border-radius: 50%;
+      border: 3px solid rgba(239, 68, 68, 0.8);
+      background: rgba(239, 68, 68, 0.18);
+      pointer-events: none;
+      animation: pin-pulse 1.4s ease-out infinite;
+    }
+    @keyframes pin-pulse {
+      0% { transform: scale(0.35); opacity: 0.95; }
+      100% { transform: scale(1.15); opacity: 0; }
+    }
     .custom-pin span {
       transform: rotate(45deg);
       color: #ffffff;
@@ -296,6 +323,23 @@
       const categories = ["전체", ...Object.keys(safeStyles)];
       let activeCategory = "전체";
       let placeByIndex = new Map();
+      const markerByKey = new Map();
+
+      let selectedMarker = null;
+
+      function selectMarker(marker) {
+        if (selectedMarker && selectedMarker !== marker) {
+          const prev = selectedMarker.getElement();
+          if (prev) prev.classList.remove("selected");
+          selectedMarker.setZIndexOffset(0);
+        }
+        selectedMarker = marker || null;
+        if (selectedMarker) {
+          const el = selectedMarker.getElement();
+          if (el) el.classList.add("selected");
+          selectedMarker.setZIndexOffset(10000);
+        }
+      }
 
       function hidePlaceInfo() {
         infoWrap.classList.remove("visible");
@@ -333,6 +377,8 @@
 
         markerLayer.clearLayers();
         placeByIndex.clear();
+        markerByKey.clear();
+        selectedMarker = null;
         selectEl.innerHTML = '<option value="">장소 선택 후 이동</option>';
         hidePlaceInfo();
 
@@ -342,9 +388,12 @@
             icon: createCategoryIcon(place.category)
           });
 
+          markerByKey.set(key, marker);
           marker.on("click", () => {
             selectEl.value = key;
             showPlaceInfo(place, false);
+            selectMarker(marker);
+            map.panTo([place.lat, place.lng]);
           });
 
           marker.addTo(markerLayer);
@@ -394,6 +443,7 @@
         const place = placeByIndex.get(selectEl.value);
         if (place) {
           showPlaceInfo(place, true);
+          selectMarker(markerByKey.get(selectEl.value));
         }
       });
 
