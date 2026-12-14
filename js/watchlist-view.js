@@ -283,7 +283,7 @@ class WatchlistView {
 
     const diffToTakeoff = refMin - this._getNowServiceMinutes(now);
     if (diffToTakeoff <= CFG.preDepartureLeadMinutes) {
-      return "이륙 전";
+      return "이륙준비";
     }
     return "";
   }
@@ -325,8 +325,8 @@ class WatchlistView {
     if (status === "착륙") {
       return `<span class="status-badge status-landed">착륙</span>`;
     }
-    if (status === "이륙 전") {
-      return `<span class="status-badge status-before">이륙 전</span>`;
+    if (status === "이륙준비") {
+      return `<span class="status-badge status-before">이륙준비</span>`;
     }
     return "";
   }
