@@ -235,6 +235,14 @@ export class WatchlistController {
     return Array.from(this.flightsMap.values())
       .filter((f) => f.inWindow)
       .sort((a, b) => {
+        const rank = (list, value) => {
+          const i = list.indexOf(value);
+          return i === -1 ? list.length : i;
+        };
+        const originDiff = rank(CFG.originOrder, a.origin) - rank(CFG.originOrder, b.origin);
+        if (originDiff !== 0) return originDiff;
+        const airlineDiff = rank(CFG.airlineOrder, a.airline) - rank(CFG.airlineOrder, b.airline);
+        if (airlineDiff !== 0) return airlineDiff;
         const minA = parseTimeToServiceMinutes(a.scheduledTime) ?? 9999;
         const minB = parseTimeToServiceMinutes(b.scheduledTime) ?? 9999;
         return minA - minB;

@@ -348,7 +348,9 @@ class WatchlistView {
     if (!this.el.tableBody) return;
 
     const rowsHtml = flights
-      .map((f) => {
+      .map((f, index) => {
+        // 출발지가 바뀌는 첫 행에 굵은 구분선
+        const isGroupStart = index > 0 && flights[index - 1].origin !== f.origin;
         const status = this._computeStatusLabel(f, now);
         const statusHtml = this._renderStatusCellHtml(f, status);
         const isSelected =
@@ -374,7 +376,7 @@ class WatchlistView {
           : "";
 
         return `
-          <tr data-flight="${f.representative}">
+          <tr data-flight="${f.representative}"${isGroupStart ? ' class="group-start"' : ""}>
             <td rowspan="2">
               ${this._renderFlightCodeHtml(f)}
               <div class="takeoff-time">${this._renderTimeHtml(f)}</div>

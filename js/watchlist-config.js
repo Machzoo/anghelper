@@ -24,6 +24,10 @@ export const WATCHLIST_CONFIG = {
   // 이륙 예정/변경 1시간 전부터 "이륙 전"
   preDepartureLeadMinutes: 60,
 
+  // 표시 순서: 출발지 → 항공사 → 예정시각 순으로 정렬한다 (출발지가 바뀌는 곳에는 굵은 구분선)
+  originOrder: ["ICN", "PUS", "CJJ"],
+  airlineOrder: ["제주항공", "진에어", "아시아나항공", "에어로케이"],
+
   // 기본 대상 항공편 (7C2187 미포함 -> API 응답에 실제 있을 때만 동적 추가)
   baseFlights: [
     {
