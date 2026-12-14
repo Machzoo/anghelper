@@ -555,9 +555,6 @@
       }
     }
 
-    // 하나은행 매매기준율 대비 시장환율 보정 (2026-11-16~12-11, 19영업일 기준 페소 비율 평균 1.0029 / 중앙값 1.0022)
-    const PHP_BANK_ADJUST = 1.0025;
-
     async function fetchLiveRates() {
       rateStatus.textContent = "환율 조회 중...";
       const ts = Date.now();
@@ -567,6 +564,20 @@
         let baseDate = null;
 
         try {
+          // 1순위: 우리 서버(실시간에 가까운 환율, 10분 저장). 실패하면 아래 무료 환율로 자동 복귀
+          const resSrv = await fetchWithTimeout(`/api/fx-rates?t=${ts}`, 6000);
+          if (!resSrv.ok) throw new Error("fx-rates unavailable");
+          const dataSrv = await resSrv.json();
+          if (!dataSrv?.ok || !dataSrv.usdKrw || !dataSrv.usdPhp) throw new Error("fx-rates invalid");
+          krwPerUsd = dataSrv.usdKrw;
+          phpPerUsd = dataSrv.usdPhp;
+          if (dataSrv.fetchedAt) baseDate = new Date(dataSrv.fetchedAt);
+        } catch (eSrv) {
+          krwPerUsd = null;
+          phpPerUsd = null;
+          baseDate = null;
+        }
+        if (!krwPerUsd || !phpPerUsd) try {
           const res1 = await fetchWithTimeout(`https://open.er-api.com/v6/latest/USD?t=${ts}`, 5000);
           if (!res1.ok) throw new Error("ER-API error");
           const data1 = await res1.json();
@@ -592,7 +603,7 @@
         if (krwPerUsd && phpPerUsd) {
           const usdToPhp = Number(phpPerUsd);
           usdInput.value = Number(krwPerUsd).toFixed(2);
-          phpInput.value = Number((krwPerUsd / usdToPhp) * PHP_BANK_ADJUST).toFixed(2);
+          phpInput.value = Number(krwPerUsd / usdToPhp).toFixed(2);
           grandmaInput.value = (usdToPhp - 0.39).toFixed(2);
 
           const effectiveDate = baseDate && !isNaN(baseDate.getTime()) ? baseDate : new Date();
