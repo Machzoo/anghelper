@@ -565,7 +565,7 @@
 
         try {
           // 1순위: 우리 서버(실시간에 가까운 환율, 10분 저장). 실패하면 아래 무료 환율로 자동 복귀
-          const resSrv = await fetchWithTimeout(`/api/fx-rates?t=${ts}`, 6000);
+          const resSrv = await fetchWithTimeout("/api/fx-rates", 6000); // 쿼리를 붙이지 않아야 CDN 저장(10분)이 적용된다
           if (!resSrv.ok) throw new Error("fx-rates unavailable");
           const dataSrv = await resSrv.json();
           if (!dataSrv?.ok || !dataSrv.usdKrw || !dataSrv.usdPhp) throw new Error("fx-rates invalid");
