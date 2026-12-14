@@ -27,8 +27,8 @@ const ICAO_TO_IATA = Object.fromEntries(Object.entries(IATA_TO_ICAO).map(([a, b]
 const AIRLINE_NAME = { JNA: "진에어", AAR: "아시아나항공", JJA: "제주항공", EOK: "에어로케이", KAL: "대한항공" };
 
 function toCallsign(code) {
-  const m = /^([A-Z0-9]{2})(\d{1,4})$/.exec(String(code || "").trim().toUpperCase());
-  if (!m || !IATA_TO_ICAO[m[1]]) return "";
+  const m = /^([A-Z0-9]{2})0*(\d{1,4})$/.exec(String(code || "").trim().toUpperCase());
+  if (!m || !IATA_TO_ICAO[m[1]]) return ""; // 앞자리 0은 지운다 (LJ045 → JNA45)
   return IATA_TO_ICAO[m[1]] + m[2];
 }
 

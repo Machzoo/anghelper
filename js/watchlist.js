@@ -125,8 +125,12 @@ export class WatchlistController {
     return this.serviceDate;
   }
 
+  // 공백을 없애고 대문자로 맞추며, 항공사 코드 뒤 번호의 앞자리 0을 지운다 (인천 응답의 LJ045 → LJ45)
   _normalizeCode(raw) {
-    return String(raw || "").replace(/\s+/g, "").toUpperCase();
+    return String(raw || "")
+      .replace(/\s+/g, "")
+      .toUpperCase()
+      .replace(/^([A-Z0-9]{2})0+(?=\d)/, "$1");
   }
 
   // 이미 등록된 편 중 이 편명(공동운항 포함)을 가진 편의 대표 편명
