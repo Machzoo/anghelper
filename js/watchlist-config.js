@@ -79,14 +79,17 @@ export const WATCHLIST_CONFIG = {
     },
   ],
 
-  dynamicFlightTemplates: {
-    "7C2187": {
-      representative: "7C2187",
-      codeshares: ["7C2187"],
-      origin: "ICN",
-      airline: "제주항공",
-      durationMinutes: 245,
-      icao: "JJA2187",
-    },
+  // 기본 목록에 없는 편(편명 변경, 추가 편)은 출발 조회에서 잡히면 자동으로 등록한다.
+  // 항공사 코드 → 항공사 이름 / 콜사인 접두어. 대한항공(KE)은 공동운항으로만 붙고, 짝이 없으면 대한항공 단독 운항으로 본다.
+  airlineCodes: {
+    LJ: { airline: "진에어", icao: "JNA" },
+    OZ: { airline: "아시아나항공", icao: "AAR" },
+    "7C": { airline: "제주항공", icao: "JJA" },
+    RF: { airline: "에어로케이", icao: "EOK" },
+    KE: { airline: "대한항공", icao: "KAL" },
   },
+  codeshareOnlyPrefix: "KE",
+  // 자동 등록 편의 비행시간(분): 출발지별 기본값
+  defaultDurationMinutes: { ICN: 245, PUS: 214, CJJ: 222 },
+  fallbackDurationMinutes: 245,
 };

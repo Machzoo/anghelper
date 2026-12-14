@@ -1,11 +1,12 @@
 // ADS-B 관찰 기록 (착륙 판단 규칙을 정하기 위한 데이터 수집용)
-// - 1분에 한 번, 클락 공항 주변 항공기를 조회해 우리 편(진에어·아시아나·제주항공·에어로케이)의 고도·속도·거리를 Redis에 쌓는다
+// - 1분에 한 번, 클락 공항 주변 항공기를 조회해 오늘 출발 조회에 잡힌 클락행 편(진에어·아시아나·제주항공·에어로케이·대한항공)의 고도·속도·거리를 Redis에 쌓는다
+// - 대상 편은 출발 조회 저장본(인천 icn:cache, 청주·부산 kac:state)의 편명을 콜사인으로 바꿔 정한다 (저장본이 비어 있으면 항공사 접두어로 대신한다)
 // - 클락 지상 수신이 되는지 확인할 수 있도록 매 조회의 커버리지 통계도 함께 쌓는다
 // - 호출은 비행조회 페이지(1분 간격) 또는 외부 크론이 한다. Redis 잠금(50초)으로 1분에 한 번만 실제 조회한다
 // - 결과 보기: /api/adsb-observe?view=summary[&day=YYYY-MM-DD]  /  ?view=raw[&cs=JNA45&limit=300]
 // - 화면 표시나 착륙 판정에는 아직 쓰지 않는다 (기록만 한다)
 
-import { kstDayKey, listPush, listRange, lockAcquire, redisEnabled, cacheGet, cacheSet } from "./_redis.js";
+import { kstDayKey, listPush, listRange, lockAcquire, redisEnabled, cacheGet, cacheSet, createBudget } from "./_redis.js";
 
 const CRK = { lat: 15.186, lon: 120.56 };
 const RADIUS_NM = 60;
@@ -15,7 +16,54 @@ const SOURCE_TIMEOUT_MS = 3000;
 const DATA_TTL_SEC = 21 * 24 * 3600;
 const LOCK_SEC = 50;
 const MAX_SAMPLES_PER_POLL = 40;
-const OUR_CALLSIGN = /^(JNA|AAR|JJA|EOK)\d/;
+const OUR_CALLSIGN = /^(JNA|AAR|JJA|EOK|KAL)\d/;
+const TARGET_CACHE_MS = 5 * 60 * 1000;
+// 비정상 반복 호출 방지용 하루 실행 상한 (정상은 1분에 1회, 하루 최대 약 480회)
+const budget = createBudget("obs", { prodCap: 600, previewCap: 600 });
+
+// 항공사 코드(IATA) ↔ 콜사인 접두어(ICAO). 항공사는 이 다섯 곳으로 고정
+const IATA_TO_ICAO = { LJ: "JNA", OZ: "AAR", "7C": "JJA", RF: "EOK", KE: "KAL" };
+const ICAO_TO_IATA = Object.fromEntries(Object.entries(IATA_TO_ICAO).map(([a, b]) => [b, a]));
+const AIRLINE_NAME = { JNA: "진에어", AAR: "아시아나항공", JJA: "제주항공", EOK: "에어로케이", KAL: "대한항공" };
+
+function toCallsign(code) {
+  const m = /^([A-Z0-9]{2})(\d{1,4})$/.exec(String(code || "").trim().toUpperCase());
+  if (!m || !IATA_TO_ICAO[m[1]]) return "";
+  return IATA_TO_ICAO[m[1]] + m[2];
+}
+
+function labelOf(callsign) {
+  const m = /^([A-Z]{3})(\d+)$/.exec(callsign || "");
+  if (!m || !ICAO_TO_IATA[m[1]]) return { fn: "", airline: "" };
+  return { fn: ICAO_TO_IATA[m[1]] + m[2], airline: AIRLINE_NAME[m[1]] };
+}
+
+let targetCache = { day: "", at: 0, set: new Set() };
+
+// 오늘 출발 조회에 잡힌 클락행 편의 콜사인 집합 (저장본을 읽고 몇 분간 인스턴스 메모리에 둔다)
+async function loadTargets(now) {
+  const flightDay = kstDayKey(now - 9 * 3600 * 1000).replace(/-/g, "");
+  if (targetCache.day === flightDay && now - targetCache.at < TARGET_CACHE_MS && targetCache.set.size > 0) {
+    return targetCache.set;
+  }
+  const [icn, kac] = await Promise.all([cacheGet(`icn:cache:${flightDay}`), cacheGet("kac:state")]);
+  const set = new Set();
+  for (const f of icn?.flights || []) {
+    const cs = toCallsign(f?.flightNumber);
+    if (cs) set.add(cs);
+  }
+  for (const entry of kac?.rows || []) {
+    const row = Array.isArray(entry) ? entry[1] : null;
+    if (!row) continue;
+    if (String(row.CITY || "").toUpperCase() !== "CRK" || String(row.IO || "").toUpperCase() !== "O") continue;
+    const d = String(row.FLIGHT_DATE || "").replace(/\D/g, "");
+    if (d && d !== flightDay) continue;
+    const cs = toCallsign(row.AIR_FLN);
+    if (cs) set.add(cs);
+  }
+  if (set.size > 0) targetCache = { day: flightDay, at: now, set };
+  return set;
+}
 const UA = "AngHelper-observer/1.0 (non-commercial travel helper; contact via site)";
 
 const SOURCES = [
@@ -115,14 +163,19 @@ function normalize(ac) {
   };
 }
 
-function buildRecords(list, tSec, srcName) {
+function buildRecords(list, tSec, srcName, targets) {
   const all = list.map(normalize);
   const samples = [];
   const groundNear = [];
+  const otherPrefix = [];
   let low10 = 0;
 
   for (const a of all) {
-    const isOurs = OUR_CALLSIGN.test(a.cs);
+    // 저장본에서 대상 편을 찾았으면 그 편만, 못 찾았으면 항공사 접두어로 대신한다
+    const isToday = targets.size > 0 && targets.has(a.cs);
+    const isOurs = targets.size > 0 ? isToday : OUR_CALLSIGN.test(a.cs);
+    // 접두어는 같지만 오늘 목록에 없는 콜사인은 이름만 남긴다 (편명 변환이 어긋났는지 확인용)
+    if (targets.size > 0 && !isToday && OUR_CALLSIGN.test(a.cs) && otherPrefix.length < 10) otherPrefix.push(a.cs);
     // 콜사인이 빠진 저고도 근접 항공기도 함께 남긴다 (콜사인이 들쭉날쭉한지 확인용)
     const isLowNoCs =
       !a.cs && a.d !== null && a.d <= 30 && (a.alt === "ground" || (typeof a.alt === "number" && a.alt <= 8000));
@@ -130,11 +183,11 @@ function buildRecords(list, tSec, srcName) {
     if (a.alt === "ground" && a.d !== null && a.d <= 3) groundNear.push(a.cs || a.hex);
     if (typeof a.alt === "number" && a.alt < 5000 && a.d !== null && a.d <= 10) low10 += 1;
 
-    if (isOurs || isLowNoCs) samples.push({ t: tSec, src: srcName, ...a });
+    if (isOurs || isLowNoCs) samples.push({ t: tSec, src: srcName, ...a, ...(isToday ? { td: 1 } : {}) });
   }
 
   samples.sort((x, y) => (x.d ?? 999) - (y.d ?? 999));
-  const stats = { t: tSec, src: srcName, total: all.length, groundNear, low10 };
+  const stats = { t: tSec, src: srcName, total: all.length, groundNear, low10, targets: targets.size, otherPrefix };
   return { samples: samples.slice(0, MAX_SAMPLES_PER_POLL), stats };
 }
 
@@ -153,8 +206,13 @@ async function runObserve(req, res) {
     return res.status(200).json({ ok: true, skipped: "recent" });
   }
 
+  if (!(await budget.reserve(1))) {
+    return res.status(200).json({ ok: false, skipped: "daily-cap" });
+  }
+
   const tSec = Math.floor(now / 1000);
   const day = serviceDay(now);
+  const targets = await loadTargets(now);
   const attempts = [];
   let got = null;
 
@@ -167,11 +225,11 @@ async function runObserve(req, res) {
     }
   }
 
-  const last = { t: tSec, day, attempts, ok: Boolean(got), count: got ? got.list.length : 0 };
+  const last = { t: tSec, day, attempts, ok: Boolean(got), count: got ? got.list.length : 0, targets: targets.size };
   const writes = [];
 
   if (got) {
-    const { samples, stats } = buildRecords(got.list, tSec, got.name);
+    const { samples, stats } = buildRecords(got.list, tSec, got.name, targets);
     writes.push(listPush(`adsb:obs:${day}`, samples.map((s) => JSON.stringify(s)), DATA_TTL_SEC));
     writes.push(listPush(`adsb:stats:${day}`, [JSON.stringify(stats)], DATA_TTL_SEC));
   } else {
@@ -242,6 +300,7 @@ async function runView(req, res) {
       first: s.t,
       last: s.t,
       samples: 0,
+      today: false,
       minAlt: null,
       minAltAt: 0,
       minDist: null,
@@ -252,6 +311,7 @@ async function runView(req, res) {
       lastSrc: "",
     });
     f.hex.add(s.hex);
+    if (s.td) f.today = true;
     if (s.reg) f.reg = s.reg;
     if (s.ty) f.type = s.ty;
     f.first = Math.min(f.first, s.t);
@@ -274,6 +334,8 @@ async function runView(req, res) {
   const flightList = Object.entries(flights)
     .map(([cs, f]) => ({
       callsign: cs,
+      ...labelOf(cs),
+      inTodayList: f.today,
       hex: Array.from(f.hex),
       reg: f.reg,
       type: f.type,
@@ -322,6 +384,9 @@ async function runView(req, res) {
       groundWithin3NMIds: Array.from(groundIds),
       maxLowWithin10NM: stats.reduce((m, s) => Math.max(m, s.low10 || 0), 0),
     },
+    todayTargetCount: stats.reduce((m, s) => Math.max(m, s.targets || 0), 0),
+    // 접두어는 같지만 오늘 출발 조회 목록에 없던 콜사인 (편명 변환이 어긋났는지 확인용)
+    prefixNotInTodayList: Array.from(new Set(stats.flatMap((s) => s.otherPrefix || []))),
     lastRun: last ? { ...last, kst: fmtKst(last.t) } : null,
     flights: flightList,
   });

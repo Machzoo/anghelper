@@ -96,6 +96,9 @@ function toFlights(list) {
         estimatedTime,
         actualTakeoffTime,
         remark,
+        // 공동운항 구분 확인용 (화면은 쓰지 않는다)
+        codeshare: String(it.codeshare || "").trim(),
+        masterflightid: String(it.masterflightid || "").trim().toUpperCase(),
       };
     });
 }
