@@ -66,11 +66,8 @@ async function loadTargets(now) {
 }
 const UA = "AngHelper-observer/1.0 (non-commercial travel helper; contact via site)";
 
+// airplanes.live는 Vercel 서버에서 403으로 막혀 있어(2026-12-15 확인) 쓰지 않는다
 const SOURCES = [
-  {
-    name: "airplanes.live",
-    url: () => `https://api.airplanes.live/v2/point/${CRK.lat}/${CRK.lon}/${RADIUS_NM}`,
-  },
   {
     name: "adsb.lol",
     url: () => `https://api.adsb.lol/v2/point/${CRK.lat}/${CRK.lon}/${RADIUS_NM}`,
