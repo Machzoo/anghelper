@@ -504,3 +504,18 @@ tr.map-detail-row td {
   text-shadow: 0 0 3px #fff, 0 0 3px #fff;
   transition: left 0.6s ease;
 }
+
+.map-route-note {
+  margin-top: 6px;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+  text-align: left;
+}
+
+.flight-disclaimer {
+  margin: 0 0 4px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--muted);
+}

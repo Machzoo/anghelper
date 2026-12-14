@@ -370,6 +370,7 @@ class WatchlistView {
                   <span>${CFG.destination}</span>
                   <strong>${pct}%</strong>
                 </div>
+                <div class="map-route-note">진행률은 이륙 시각 기준 추정치입니다.</div>
               </td>
             </tr>
           `
