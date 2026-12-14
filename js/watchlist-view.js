@@ -319,7 +319,8 @@ class WatchlistView {
 
   _renderStatusCellHtml(flight, status) {
     if (status === "SHOW_MAP") {
-      return `<button type="button" class="show-map-btn" data-show-map="${flight.representative}">Show Map</button>`;
+      const isOpen = this.selectedFlightRep === flight.representative;
+      return `<button type="button" class="show-map-btn" data-show-map="${flight.representative}" aria-expanded="${isOpen}">${isOpen ? "닫기" : "비행 현황"}</button>`;
     }
     if (status === "착륙") {
       return `<span class="status-badge status-landed">착륙</span>`;
@@ -330,15 +331,26 @@ class WatchlistView {
     return "";
   }
 
+  _renderNotice() {
+    const el = this.el.notice;
+    if (!el) return;
+    const text = this.controller.getSourceNotice();
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
   render() {
     const now = new Date();
     this.evaluateLocalTimeStates(now);
     const flights = this.controller.getVisibleFlights();
+    this._renderNotice();
 
     if (!this.el.tableBody) return;
 
     const rowsHtml = flights
-      .map((f) => {
+      .map((f, index) => {
+        // 출발지가 바뀌는 첫 행에 굵은 구분선
+        const isGroupStart = index > 0 && flights[index - 1].origin !== f.origin;
         const status = this._computeStatusLabel(f, now);
         const statusHtml = this._renderStatusCellHtml(f, status);
         const isSelected =
@@ -358,13 +370,14 @@ class WatchlistView {
                   <span>${CFG.destination}</span>
                   <strong>${pct}%</strong>
                 </div>
+                <div class="map-route-note">진행률은 이륙 시각 기준 추정치입니다.</div>
               </td>
             </tr>
           `
           : "";
 
         return `
-          <tr data-flight="${f.representative}">
+          <tr data-flight="${f.representative}"${isGroupStart ? ' class="group-start"' : ""}>
             <td rowspan="2">
               ${this._renderFlightCodeHtml(f)}
               <div class="takeoff-time">${this._renderTimeHtml(f)}</div>
@@ -391,6 +404,7 @@ document.addEventListener("DOMContentLoaded", () => {
     statusText: document.getElementById("refreshStatusText"),
     refreshBtn: document.getElementById("refreshFlightsBtn"),
     tableBody: document.getElementById("watchlistBody"),
+    notice: document.getElementById("flightNotice"),
   });
   view.start();
 });

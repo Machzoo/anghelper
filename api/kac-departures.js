@@ -1,3 +1,5 @@
+import { cacheGet, cacheSet, createBudget, lockAcquire, lockRelease } from "./_redis.js";
+
 function getEffectiveKacDate(requestedDate = "", now = new Date()) {
   const cleaned = String(requestedDate || "").replace(/\D/g, "").trim();
   if (/^\d{8}$/.test(cleaned)) {
@@ -142,15 +144,21 @@ const WATCH_DEST = "CRK";
 const PAGE_SIZE = 100;
 const MAX_PAGES = 60;
 const CONCURRENCY = 5;
-const REFRESH_TTL_MS = 5 * 60 * 1000; // 서버 갱신 최소 간격 (6시간 × 6호출/회 ≈ 430호출)
+const REFRESH_TTL_MS = 5 * 60 * 1000; // 서버 갱신 최소 간격
 const FAIL_RETRY_MS = 30 * 1000; // 조회 실패 시 재시도 대기
-const RATE_LIMIT_BACKOFF_MS = 15 * 60 * 1000; // 429/한도 초과를 받으면 15분간 공공 API 호출 중단
+const LIMITED_RECHECK_MS = 5 * 60 * 1000; // 한도에 막힌 동안 상태를 다시 확인하는 간격 (공공 API는 호출하지 않음)
 const MIN_FULL_SCAN_GAP_MS = 30 * 60 * 1000; // 전체 재탐색 최소 간격
-const MAX_FULL_SCANS_PER_DAY = 4; // 인스턴스당 하루 전체 탐색 상한
+const MAX_FULL_SCANS_PER_DAY = 2; // 모든 인스턴스 합쳐 하루 전체 탐색 상한
 const NARROW_RADIUS = 1; // 평소 갱신: 기억한 페이지 앞뒤 1페이지
 const WIDE_RADIUS = 4; // 편이 안 보일 때: 앞뒤 4페이지로 확장 (전체 탐색보다 훨씬 저렴)
-const MAX_WIDE_REFRESH_PER_DAY = 8; // 인스턴스당 하루 확장 갱신 상한
-const DAILY_CALL_BUDGET = 900; // 하루 한도 1,000건 중 여유분을 남기는 인스턴스별 상한
+const MAX_WIDE_REFRESH_PER_DAY = 8; // 모든 인스턴스 합쳐 하루 확장 갱신 상한
+
+// 하루 호출 한도 1,000건. 카운터는 Redis로 모든 인스턴스(운영/프리뷰)가 공유한다.
+// 운영은 600건, 프리뷰는 합계가 150건에 닿으면 멈춘다. 429를 받으면 그날은 호출을 중단한다.
+const budget = createBudget("kac", { prodCap: 600, previewCap: 150 });
+const STATE_KEY = "kac:state";
+const LOCK_KEY = "kac:refresh";
+const STATE_TTL_SEC = 2 * 24 * 3600;
 
 // 서버 조회 허용 시간대(KST): 19:30 ~ 익일 02:30
 const POLL_START_MIN = 19 * 60 + 30;
@@ -176,18 +184,41 @@ let watchState = {
   totalCount: 0,
   lastFullScanAt: 0,
   maskedEndpoint: "",
+  limited: false, // 한도/429로 최신 값을 못 받은 상태
 };
-let usage = { dayKey: "", calls: 0, fullScans: 0, wideRefreshes: 0 };
 let watchInflight = null;
 
-function rollUsage(dayKey) {
-  if (usage.dayKey !== dayKey) {
-    usage = { dayKey, calls: 0, fullScans: 0, wideRefreshes: 0 };
-  }
+// Redis에 저장된 공유 상태를 가져와 인스턴스 메모리에 반영한다 (Redis가 없으면 메모리 값을 그대로 쓴다)
+async function loadSharedState() {
+  const s = await cacheGet(STATE_KEY);
+  if (!s || typeof s !== "object") return;
+  watchState = {
+    expiresAt: Number(s.expiresAt) || 0,
+    rows: new Map(Array.isArray(s.rows) ? s.rows : []),
+    pages: new Set(Array.isArray(s.pages) ? s.pages : []),
+    totalPages: Number(s.totalPages) || 0,
+    totalCount: Number(s.totalCount) || 0,
+    lastFullScanAt: Number(s.lastFullScanAt) || 0,
+    maskedEndpoint: String(s.maskedEndpoint || ""),
+    limited: Boolean(s.limited),
+  };
 }
 
-function canSpend(n) {
-  return usage.calls + n <= DAILY_CALL_BUDGET;
+async function saveSharedState() {
+  await cacheSet(
+    STATE_KEY,
+    {
+      expiresAt: watchState.expiresAt,
+      rows: Array.from(watchState.rows.entries()),
+      pages: Array.from(watchState.pages),
+      totalPages: watchState.totalPages,
+      totalCount: watchState.totalCount,
+      lastFullScanAt: watchState.lastFullScanAt,
+      maskedEndpoint: watchState.maskedEndpoint,
+      limited: watchState.limited,
+    },
+    STATE_TTL_SEC
+  );
 }
 
 function isWatchedRow(row) {
@@ -210,14 +241,24 @@ function rowFlightDate(row) {
   return String(row.FLIGHT_DATE || "").replace(/\D/g, "").trim();
 }
 
+const BUDGET_EXHAUSTED = {
+  ok: false,
+  budget: true,
+  rateLimited: true,
+  error: "daily call budget reached",
+};
+
+// 호출 수를 먼저 예약한 뒤 조회한다. 429/한도 초과 응답을 받으면 그날은 호출을 중단한다.
 async function fetchPageBatch(keyParam, pages) {
-  usage.calls += pages.length;
-  return Promise.all(
+  if (!(await budget.reserve(pages.length))) return null;
+  const results = await Promise.all(
     pages.map(async (page) => ({
       page,
       ...(await fetchKacDetailPage({ keyParam, pageNo: page, numOfRows: PAGE_SIZE })),
     }))
   );
+  if (results.some((r) => r.rateLimited)) await budget.block();
+  return results;
 }
 
 function collectWatched(rows, foundPages, page, items) {
@@ -231,8 +272,12 @@ function collectWatched(rows, foundPages, page, items) {
 
 // 전체 페이지를 훑어 우리 편이 있는 페이지를 학습한다 (약 50호출)
 async function runFullScan(keyParam) {
-  usage.fullScans += 1;
-  const [first] = await fetchPageBatch(keyParam, [1]);
+  if (!(await budget.incrField("fullscans", MAX_FULL_SCANS_PER_DAY))) {
+    return { ok: false, rateLimited: true, error: "daily full scan limit reached" };
+  }
+  const firstBatch = await fetchPageBatch(keyParam, [1]);
+  if (!firstBatch) return { ...BUDGET_EXHAUSTED };
+  const [first] = firstBatch;
   if (!first.ok) {
     return { ok: false, error: first.error, rateLimited: first.rateLimited, maskedEndpoint: first.maskedEndpoint };
   }
@@ -249,6 +294,7 @@ async function runFullScan(keyParam) {
       batch.push(p);
     }
     const results = await fetchPageBatch(keyParam, batch);
+    if (!results) return { ...BUDGET_EXHAUSTED };
     const failed = results.find((r) => !r.ok);
     if (failed) {
       return { ok: false, error: failed.error, rateLimited: failed.rateLimited, maskedEndpoint: failed.maskedEndpoint };
@@ -275,11 +321,9 @@ async function runPartialRefresh(keyParam, radius = NARROW_RADIUS) {
     }
   }
   const pages = Array.from(pageSet).sort((a, b) => a - b);
-  if (!canSpend(pages.length)) {
-    return { ok: false, budget: true, error: "daily call budget reached" };
-  }
 
   const results = await fetchPageBatch(keyParam, pages);
+  if (!results) return { ...BUDGET_EXHAUSTED };
   const failed = results.find((r) => !r.ok);
   if (failed) {
     return { ok: false, error: failed.error, rateLimited: failed.rateLimited, maskedEndpoint: failed.maskedEndpoint };
@@ -298,12 +342,12 @@ async function runPartialRefresh(keyParam, radius = NARROW_RADIUS) {
   };
 }
 
-function canFullScan(now) {
-  if (usage.fullScans >= MAX_FULL_SCANS_PER_DAY) return false;
+async function canFullScan(now) {
+  if ((await budget.getField("fullscans")) >= MAX_FULL_SCANS_PER_DAY) return false;
   if (watchState.lastFullScanAt && now - watchState.lastFullScanAt < MIN_FULL_SCAN_GAP_MS) {
     return false;
   }
-  return canSpend(watchState.totalPages || 50);
+  return (await budget.remaining()) >= (watchState.totalPages || 50);
 }
 
 // 이전에 보이던 오늘 편이 사라졌거나 하나도 없으면 목록이 밀린 것으로 보고 재탐색한다
@@ -320,32 +364,40 @@ async function refreshWatched(keyParam, searchDate) {
   let result = null;
   let mode = "partial";
 
+  // 오늘 이미 429/한도 초과를 받았다면 공공 API를 호출하지 않고 저장된 값만 쓴다
+  if (await budget.isBlocked()) {
+    watchState.limited = true;
+    watchState.expiresAt = now + LIMITED_RECHECK_MS;
+    return { ok: false, error: "daily quota reached", rateLimited: true, mode: "blocked" };
+  }
+
   if (watchState.pages.size > 0) {
     result = await runPartialRefresh(keyParam, NARROW_RADIUS);
 
     // 편이 안 보이면 목록이 밀린 것이므로, 전체 탐색 전에 범위를 넓혀 먼저 찾아본다
-    if (result.ok && needsRescan(result, searchDate) && usage.wideRefreshes < MAX_WIDE_REFRESH_PER_DAY) {
-      usage.wideRefreshes += 1;
+    if (result.ok && needsRescan(result, searchDate) && (await budget.incrField("wide", MAX_WIDE_REFRESH_PER_DAY))) {
       const wide = await runPartialRefresh(keyParam, WIDE_RADIUS);
       if (wide.ok) result = wide;
     }
 
-    if (result.ok && needsRescan(result, searchDate) && canFullScan(now)) {
+    if (result.ok && needsRescan(result, searchDate) && (await canFullScan(now))) {
       result = null;
     }
   }
 
   if (!result) {
-    if (!canFullScan(now)) {
+    if (!(await canFullScan(now))) {
       watchState.expiresAt = now + FAIL_RETRY_MS;
-      return { ok: false, error: "full scan not allowed (limit or budget)", mode: "blocked" };
+      watchState.limited = true;
+      return { ok: false, error: "full scan not allowed (limit or budget)", rateLimited: true, mode: "blocked" };
     }
     mode = "full";
     result = await runFullScan(keyParam);
   }
 
   if (!result.ok) {
-    watchState.expiresAt = now + (result.rateLimited ? RATE_LIMIT_BACKOFF_MS : FAIL_RETRY_MS);
+    watchState.expiresAt = now + (result.rateLimited ? LIMITED_RECHECK_MS : FAIL_RETRY_MS);
+    watchState.limited = Boolean(result.rateLimited) || watchState.limited;
     return {
       ok: false,
       error: result.error,
@@ -370,43 +422,65 @@ async function refreshWatched(keyParam, searchDate) {
   watchState.totalCount = result.totalCount;
   watchState.maskedEndpoint = result.maskedEndpoint;
   watchState.expiresAt = now + REFRESH_TTL_MS;
+  watchState.limited = false;
   return { ok: true, mode };
 }
 
-function snapshotWatched(mode) {
+async function snapshotWatched(mode, { withUsage = false } = {}) {
   return {
     ok: true,
     mode,
     cached: mode === "cache",
+    limited: watchState.limited,
     items: Array.from(watchState.rows.values()),
     totalCount: watchState.totalCount,
     maskedEndpoint: watchState.maskedEndpoint,
-    callsToday: usage.calls,
     trackedPages: Array.from(watchState.pages).sort((a, b) => a - b),
-    wideRefreshesToday: usage.wideRefreshes,
+    ...(withUsage
+      ? {
+          callsToday: await budget.used(),
+          callCap: budget.cap,
+          fullScansToday: await budget.getField("fullscans"),
+          wideRefreshesToday: await budget.getField("wide"),
+        }
+      : {}),
   };
 }
 
 // 우리 편 행을 반환한다. 조회 허용 시간 밖이면 공공 API를 호출하지 않고 저장된 값만 돌려준다.
-async function loadWatchedKacItems(keyParam, searchDate, { allowFetch }) {
-  rollUsage(getKstClock().dayKey);
+// 인스턴스가 여러 개여도 Redis 잠금으로 한 곳만 갱신하고, 나머지는 공유된 값을 읽는다.
+async function loadWatchedKacItems(keyParam, searchDate, { allowFetch, debug = false }) {
+  await loadSharedState();
 
-  if (!allowFetch) return snapshotWatched("outside");
-  if (watchState.expiresAt > Date.now()) return snapshotWatched("cache");
+  if (!allowFetch) return snapshotWatched("outside", { withUsage: debug });
+  if (watchState.expiresAt > Date.now()) return snapshotWatched("cache", { withUsage: debug });
   if (watchInflight) return watchInflight;
 
   watchInflight = (async () => {
-    const refreshed = await refreshWatched(keyParam, searchDate);
-    if (!refreshed.ok && watchState.rows.size === 0) {
-      return {
-        ok: false,
-        error: refreshed.error,
-        rateLimited: Boolean(refreshed.rateLimited),
-        maskedEndpoint: refreshed.maskedEndpoint || watchState.maskedEndpoint,
-      };
+    const locked = await lockAcquire(LOCK_KEY, 45);
+    if (!locked) {
+      // 다른 인스턴스가 갱신 중이면 공유된 값을 그대로 돌려준다
+      return snapshotWatched("cache", { withUsage: debug });
     }
-    // 실패해도 이전 값이 있으면 그대로 보여준다
-    return snapshotWatched(refreshed.ok ? refreshed.mode : "stale");
+    try {
+      await loadSharedState(); // 잠금을 잡는 사이 다른 인스턴스가 갱신했을 수 있다
+      if (watchState.expiresAt > Date.now()) return snapshotWatched("cache", { withUsage: debug });
+
+      const refreshed = await refreshWatched(keyParam, searchDate);
+      await saveSharedState();
+      if (!refreshed.ok && watchState.rows.size === 0) {
+        return {
+          ok: false,
+          error: refreshed.error,
+          rateLimited: Boolean(refreshed.rateLimited),
+          maskedEndpoint: refreshed.maskedEndpoint || watchState.maskedEndpoint,
+        };
+      }
+      // 실패해도 이전 값이 있으면 그대로 보여준다
+      return snapshotWatched(refreshed.ok ? refreshed.mode : "stale", { withUsage: debug });
+    } finally {
+      await lockRelease(LOCK_KEY);
+    }
   })().finally(() => {
     watchInflight = null;
   });
@@ -441,7 +515,10 @@ export default async function handler(req, res) {
     );
 
     const inWindow = isInPollWindow(getKstClock().minutes);
-    const loaded = await loadWatchedKacItems(keyParam, searchDate, { allowFetch: inWindow });
+    const loaded = await loadWatchedKacItems(keyParam, searchDate, {
+      allowFetch: inWindow,
+      debug: query.debug === "1",
+    });
     if (!loaded.ok) {
       return res.status(502).json({
         error: loaded.error || "KAC detail fetch failed",
@@ -568,12 +645,17 @@ export default async function handler(req, res) {
       timeWindow: { from: stTime, to: edTime },
       totalCount: flights.length,
       outsideWindow: !inWindow,
+      // 한도/429로 최신 값을 못 받아 저장된 값을 보여주는 경우 화면에서 안내 문구를 띄운다
+      limited: Boolean(loaded.limited) || loaded.mode === "stale",
       flights,
       ...(query.debug === "1"
         ? {
             maskedEndpoint: loaded.maskedEndpoint,
             mode: loaded.mode,
             callsToday: loaded.callsToday,
+            callCap: loaded.callCap,
+            fullScansToday: loaded.fullScansToday,
+            wideRefreshesToday: loaded.wideRefreshesToday,
             trackedPages: loaded.trackedPages,
             upstreamTotalCount: reportedTotal,
             rawFetched: allRawItems.length,
