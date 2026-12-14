@@ -191,7 +191,7 @@
     const temp = data.current?.temperature_2m;
     const precip = data.current?.precipitation ?? 0;
     const code = data.current?.weather_code;
-    const desc = WEATHER_DESC[code] || `기상코드 ${code}`;
+    const desc = WEATHER_DESC[code] || `기상 코드 ${code}`;
 
     // 현재 시각 기준 강수 확률 찾기
     const nowHourPrefix = new Intl.DateTimeFormat("sv-SE", {
@@ -208,8 +208,8 @@
     const pop = idx >= 0 && probs[idx] != null ? probs[idx] : "-";
 
     const rainStatusText = precip > 0 ? `현재 비 내림 (${precip} mm)` : "현재 강수 없음";
-    document.getElementById("weather-main").textContent = `${temp}°C · ${desc}`;
-    document.getElementById("weather-rain").textContent = `${rainStatusText} · 강수확률 ${pop}%`;
+    document.getElementById("weather-main").textContent = `${temp} °C · ${desc}`;
+    document.getElementById("weather-rain").textContent = `${rainStatusText} · 강수 확률 ${pop}%`;
 
     return { precip, code };
   }
@@ -228,7 +228,7 @@
 
     if (features.length === 0) {
       document.getElementById("quake-main").textContent = "최근 7일 M2.5+ 없음";
-      document.getElementById("quake-sub").textContent = "반경 300km 내 특이 지진 미관측";
+      document.getElementById("quake-sub").textContent = "반경 300 km 내 특이 지진 미관측";
       return { latestMag: 0 };
     }
 

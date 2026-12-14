@@ -28,7 +28,7 @@ const AIRPORT_NAMES = {
   ICN: "인천",
   PUS: "부산",
   CJJ: "청주",
-  CRK: "클라크",
+  CRK: "클락",
 };
 
 class WatchlistView {
@@ -149,7 +149,7 @@ class WatchlistView {
       if (!this.controller.areAllTargetFlightsDeparted()) {
         this._scheduleNextDeparturePoll();
       } else {
-        this._setStatusText("이륙 확인 완료");
+        this._setStatusText("출발 확인 완료");
       }
     }, delay);
   }
@@ -283,7 +283,7 @@ class WatchlistView {
 
     const diffToTakeoff = refMin - this._getNowServiceMinutes(now);
     if (diffToTakeoff <= CFG.preDepartureLeadMinutes) {
-      return "이륙준비";
+      return "이륙 준비";
     }
     return "";
   }
@@ -325,8 +325,8 @@ class WatchlistView {
     if (status === "착륙") {
       return `<span class="status-badge status-landed">착륙</span>`;
     }
-    if (status === "이륙준비") {
-      return `<span class="status-badge status-before">이륙준비</span>`;
+    if (status === "이륙 준비") {
+      return `<span class="status-badge status-before">이륙 준비</span>`;
     }
     return "";
   }
@@ -370,7 +370,7 @@ class WatchlistView {
                   <span>${CFG.destination}</span>
                   <strong>${pct}%</strong>
                 </div>
-                <div class="map-route-note">진행률은 이륙 시각 기준 추정치입니다.</div>
+                <div class="map-route-note">진행률은 출발 시각 기준 추정치입니다.</div>
               </td>
             </tr>
           `

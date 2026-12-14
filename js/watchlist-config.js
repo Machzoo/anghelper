@@ -51,7 +51,7 @@ export const WATCHLIST_CONFIG = {
       codeshares: ["LJ641", "KE5765"],
       origin: "PUS",
       airline: "진에어",
-      durationMinutes: 250,
+      durationMinutes: 214,
       icao: "JNA641",
     },
     {
@@ -67,7 +67,7 @@ export const WATCHLIST_CONFIG = {
       codeshares: ["RF521"],
       origin: "CJJ",
       airline: "에어로케이",
-      durationMinutes: 245,
+      durationMinutes: 222,
       icao: "EOK521",
     },
   ],

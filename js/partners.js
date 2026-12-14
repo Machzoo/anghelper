@@ -15,14 +15,14 @@ const partnerPlaces = [
     name: "🏆MK 렌트카",
     lat: 15.198617,
     lng: 120.55755,
-    desc: "*필리핀 전지역\n\n회원 혜택\n편도당 할인혜택\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=4&sca=%ED%88%AC%EC%96%B4"
+    desc: "*필리핀 전 지역\n\n회원 혜택\n편도당 할인 혜택\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=4&sca=%ED%88%AC%EC%96%B4"
   },
   {
     category: "투어",
     name: "🏆앙필트래블",
     lat: 15.1606116,
     lng: 120.6090775,
-    desc: "*필리핀 전지역\n\n회원 혜택\n앙필경험치 + 현금할인혜택\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=1&sca=%ED%88%AC%EC%96%B4"
+    desc: "*필리핀 전 지역\n\n회원 혜택\n앙필 경험치 + 현금 할인 혜택\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=1&sca=%ED%88%AC%EC%96%B4"
   },
 
   // 숙소 (호텔 / 풀빌라 / 기타)
@@ -203,7 +203,7 @@ const partnerPlaces = [
     name: "🏆무한장어",
     lat: 15.1659787,
     lng: 120.5853789,
-    desc: "회원 혜택\n5% 할인\n+ 백합탕 서비스 제공(미리 말씀해주세요)\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=14&sca=%EC%8B%9D%EB%8B%B9"
+    desc: "회원 혜택\n5% 할인\n+ 백합탕 서비스 제공(미리 말씀해 주세요)\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=14&sca=%EC%8B%9D%EB%8B%B9"
   },
   {
     category: "식당",
@@ -270,7 +270,7 @@ const partnerPlaces = [
     name: "이루다 카페",
     lat: 15.1610455,
     lng: 120.5560331,
-    desc: "회원 혜택\n10% 할인 (음료 류)\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=31&sca=%EC%B9%B4%ED%8E%98%EB%85%B8%EB%9E%98%EB%B0%A9"
+    desc: "회원 혜택\n10% 할인 (음료류)\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=31&sca=%EC%B9%B4%ED%8E%98%EB%85%B8%EB%9E%98%EB%B0%A9"
   },
   {
     category: "카페 / 노래방",
@@ -286,21 +286,21 @@ const partnerPlaces = [
     name: "🏆브라더금융",
     lat: 15.1975926,
     lng: 120.55713,
-    desc: "*필리핀 전지역\n\n회원 혜택\n우대 환율 적용\n배달 서비스\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=12&sca=%EA%B8%B0%ED%83%80"
+    desc: "*필리핀 전 지역\n\n회원 혜택\n우대 환율 적용\n배달 서비스\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=12&sca=%EA%B8%B0%ED%83%80"
   },
   {
     category: "기타",
     name: "🏆퍼스트환전",
     lat: 15.198617,
     lng: 120.55771,
-    desc: "*필리핀 전지역\n\n회원 혜택\n우대 환율 적용\n출장 서비스\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=13&sca=%EA%B8%B0%ED%83%80"
+    desc: "*필리핀 전 지역\n\n회원 혜택\n우대 환율 적용\n출장 서비스\n\n상세 정보\nhttps://angphil.com/bbs/board.php?bo_table=ta_partners&wr_id=13&sca=%EA%B8%B0%ED%83%80"
   },
   {
     category: "기타",
     name: "🏆Winn 금융",
     lat: 15.1975926,
     lng: 120.55729,
-    desc: "*필리핀 전지역\n\n회원 혜택\n업체 문의\n\n상세 정보\nhttps://angphil-ph.com/bbs/board.php?bo_table=ta_partners&wr_id=454&sca=%EA%B8%B0%ED%83%80"
+    desc: "*필리핀 전 지역\n\n회원 혜택\n업체 문의\n\n상세 정보\nhttps://angphil-ph.com/bbs/board.php?bo_table=ta_partners&wr_id=454&sca=%EA%B8%B0%ED%83%80"
   },
   {
     category: "기타",
