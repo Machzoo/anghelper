@@ -330,10 +330,19 @@ class WatchlistView {
     return "";
   }
 
+  _renderNotice() {
+    const el = this.el.notice;
+    if (!el) return;
+    const text = this.controller.getSourceNotice();
+    el.textContent = text;
+    el.hidden = !text;
+  }
+
   render() {
     const now = new Date();
     this.evaluateLocalTimeStates(now);
     const flights = this.controller.getVisibleFlights();
+    this._renderNotice();
 
     if (!this.el.tableBody) return;
 
@@ -391,6 +400,7 @@ document.addEventListener("DOMContentLoaded", () => {
     statusText: document.getElementById("refreshStatusText"),
     refreshBtn: document.getElementById("refreshFlightsBtn"),
     tableBody: document.getElementById("watchlistBody"),
+    notice: document.getElementById("flightNotice"),
   });
   view.start();
 });

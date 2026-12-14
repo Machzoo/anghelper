@@ -440,3 +440,67 @@ table.flight-table tbody tr.group-start td {
     gap: 4px 6px;
   }
 }
+
+/* 조회 한도/오류 안내 */
+.flight-notice {
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border: 1px solid #f5d089;
+  border-radius: 10px;
+  background: #fff8e6;
+  color: #7a4b00;
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.flight-notice[hidden] {
+  display: none;
+}
+
+/* Show Map 진행바 (행 아래) */
+tr.map-detail-row td {
+  padding: 10px 12px 14px;
+  background: #f8fafc;
+  border-top: 0;
+}
+
+.map-route-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.map-route-bar strong {
+  min-width: 3ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.map-track {
+  position: relative;
+  flex: 1;
+  height: 8px;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.map-progress {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38bdf8, #2563eb);
+  transition: width 0.6s ease;
+}
+
+.map-plane {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -52%);
+  font-size: 1.05rem;
+  line-height: 1;
+  color: #1d4ed8;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+  transition: left 0.6s ease;
+}

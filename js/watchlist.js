@@ -60,7 +60,35 @@ export class WatchlistController {
     this.serviceDate = getEffectiveServiceDateStr();
     this.flightsMap = new Map();
     this.departedFlightCodes = new Set();
+    // 조회 한도/오류로 최신 값을 못 받은 출발지 그룹 (화면에 안내 문구를 띄운다)
+    this.sourceNotices = { icn: false, kac: false };
     this._initBaseFlights();
+  }
+
+  // 한도(limited/rateLimited)나 오류로 최신 값을 못 받은 출발지가 있으면 안내 문구를 돌려준다
+  getSourceNotice() {
+    const names = [];
+    if (this.sourceNotices.icn) names.push("인천");
+    if (this.sourceNotices.kac) names.push("청주·부산");
+    if (names.length === 0) return "";
+    return `${names.join("·")}발 정보를 일시적으로 불러오지 못했습니다. 잠시 후 다시 확인됩니다.`;
+  }
+
+  async _fetchSource(key, url) {
+    try {
+      const r = await fetch(url);
+      let data = {};
+      try {
+        data = await r.json();
+      } catch (_) {
+        data = {};
+      }
+      this.sourceNotices[key] = !r.ok || Boolean(data.limited) || Boolean(data.rateLimited);
+      return data.flights || [];
+    } catch (_) {
+      this.sourceNotices[key] = true;
+      return [];
+    }
   }
 
   _initBaseFlights() {
@@ -171,6 +199,7 @@ export class WatchlistController {
 
     // 조회 시간대 밖에서는 서버도 공공 API를 호출하지 않으므로 요청 자체를 보내지 않는다
     if (!isWithinPollWindow()) {
+      this.sourceNotices = { icn: false, kac: false };
       return this.getVisibleFlights();
     }
 
@@ -182,12 +211,7 @@ export class WatchlistController {
     const tasks = [];
 
     if (this.hasUndepartedFlightsForOrigin("ICN")) {
-      tasks.push(
-        fetch(`/api/icn-departures?${qs.toString()}`)
-          .then((r) => (r.ok ? r.json() : { flights: [] }))
-          .then((data) => data.flights || [])
-          .catch(() => [])
-      );
+      tasks.push(this._fetchSource("icn", `/api/icn-departures?${qs.toString()}`));
     }
 
     // 부산·청주는 한 번의 요청으로 함께 조회 (서버가 전체 목록을 한 번만 받아 나눠 줌)
@@ -195,12 +219,7 @@ export class WatchlistController {
     if (kacOrigins.length > 0) {
       const kacQs = new URLSearchParams(qs);
       kacQs.set("airport", kacOrigins.join(","));
-      tasks.push(
-        fetch(`/api/kac-departures?${kacQs.toString()}`)
-          .then((r) => (r.ok ? r.json() : { flights: [] }))
-          .then((data) => data.flights || [])
-          .catch(() => [])
-      );
+      tasks.push(this._fetchSource("kac", `/api/kac-departures?${kacQs.toString()}`));
     }
 
     if (tasks.length === 0) {
