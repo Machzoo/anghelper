@@ -319,7 +319,8 @@ class WatchlistView {
 
   _renderStatusCellHtml(flight, status) {
     if (status === "SHOW_MAP") {
-      return `<button type="button" class="show-map-btn" data-show-map="${flight.representative}">Show Map</button>`;
+      const isOpen = this.selectedFlightRep === flight.representative;
+      return `<button type="button" class="show-map-btn" data-show-map="${flight.representative}" aria-expanded="${isOpen}">${isOpen ? "닫기" : "비행 현황"}</button>`;
     }
     if (status === "착륙") {
       return `<span class="status-badge status-landed">착륙</span>`;
