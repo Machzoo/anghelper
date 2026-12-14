@@ -78,6 +78,28 @@ export async function cacheSet(key, value, ttlSec) {
   await cmd(["SET", `${NS}:${key}`, JSON.stringify(value), "EX", String(ttlSec)]);
 }
 
+export function redisEnabled() {
+  return Boolean(redisConfig());
+}
+
+// ─── 목록 (관찰 기록용) ───────────────────────────────────────────────
+// items: 문자열 배열. 끝에 추가하고 만료 시간을 갱신한다. 성공하면 true
+export async function listPush(key, items, ttlSec) {
+  if (!items || items.length === 0) return true;
+  const k = `${NS}:${key}`;
+  const res = await pipeline([
+    ["RPUSH", k, ...items.map(String)],
+    ["EXPIRE", k, String(ttlSec)],
+  ]);
+  return Array.isArray(res);
+}
+
+// 목록 일부 읽기 (LRANGE). 실패하면 null
+export async function listRange(key, start = 0, stop = -1) {
+  const r = await cmd(["LRANGE", `${NS}:${key}`, String(start), String(stop)]);
+  return Array.isArray(r) ? r : null;
+}
+
 // 갱신 중복 방지 잠금. Redis를 쓸 수 없으면 true(대체 모드: 인스턴스 안에서만 중복 방지)
 export async function lockAcquire(key, ttlSec) {
   if (!redisConfig()) return true;

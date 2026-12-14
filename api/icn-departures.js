@@ -18,7 +18,7 @@ const budget = createBudget("icn", { prodCap: 200, previewCap: 50 });
 
 const POLL_START_MIN = 19 * 60 + 30;
 const POLL_END_MIN = 2 * 60 + 30;
-const DAY_ROLLOVER_HOUR = 6; // 00:00~05:59 KST는 전날 기준
+const DAY_ROLLOVER_HOUR = 9; // 00:00~08:59 KST는 전날 기준
 
 const cacheByDate = new Map(); // date -> { expiresAt, flights, limited }
 const inflightByDate = new Map();

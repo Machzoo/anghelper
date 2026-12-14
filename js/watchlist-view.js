@@ -5,6 +5,8 @@ import {
   parseTimeToServiceMinutes,
   getDeparturePollIntervalMs,
   isWithinPollWindow,
+  isWithinViewWindow,
+  isWithinObserveWindow,
 } from "./watchlist.js";
 
 const AIRLINE_LOGOS = {
@@ -50,6 +52,17 @@ class WatchlistView {
     this._scheduleNextDeparturePoll();
     this._startLandingLoop();
     this._startLocalUiTick();
+    this._startObserveLoop();
+  }
+
+  // ADS-B 관찰 기록: 20:00~04:00에 1분마다 서버를 호출한다 (서버가 1분에 한 번만 실제 조회). 결과는 화면에 쓰지 않는다
+  _startObserveLoop() {
+    const ping = () => {
+      if (!isWithinObserveWindow()) return;
+      fetch("/api/adsb-observe", { cache: "no-store" }).catch(() => {});
+    };
+    ping();
+    this.observeTimerId = setInterval(ping, CFG.observeIntervalMs);
   }
 
   _setStatusText(text) {
@@ -161,6 +174,14 @@ class WatchlistView {
     }
 
     if (!isWithinPollWindow()) {
+      // 02:30~09:00: 저장된 마지막 값을 한 번 받아 그대로 보여준다 (새 조회는 하지 않음)
+      if (isWithinViewWindow()) {
+        await this.controller.fetchDeparturesFromApi();
+        this.evaluateLocalTimeStates();
+        this.render();
+        this._setStatusText("마지막 상태 표시 중 (조회는 19:30부터)");
+        return;
+      }
       this.render();
       this._setStatusText("대기 중 (조회 시간 19:30~02:30)");
       return;
@@ -214,17 +235,18 @@ class WatchlistView {
 
   evaluateLocalTimeStates(now = new Date()) {
     const nowMs = now.getTime();
+
+    // 기준일이 바뀌면(09:00) 전날 착륙 확인 기록을 비운다
+    if (this._confirmedDate !== this.controller.serviceDate) {
+      this._confirmedDate = this.controller.serviceDate;
+      this.confirmedLandedReps.clear();
+    }
+
     const flights = this.controller.getVisibleFlights();
 
     for (const flight of flights) {
-      if (flight.isLanded && flight.landedAt) {
-        if (nowMs - flight.landedAt >= CFG.landedDisplayDurationMs) {
-          flight.isLanded = false;
-          flight.landedAt = null;
-          flight.expiredAfterLanding = true;
-        }
-        continue;
-      }
+      // 착륙 표시는 기준일이 끝날 때(09:00 롤오버)까지 그대로 유지한다
+      if (flight.isLanded) continue;
 
       if (flight.hasActualTakeoff && !this.confirmedLandedReps.has(flight.representative)) {
         const sinceTakeoff = this._minutesSinceTakeoff(flight, now);

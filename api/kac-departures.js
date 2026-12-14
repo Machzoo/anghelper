@@ -8,7 +8,7 @@ function getEffectiveKacDate(requestedDate = "", now = new Date()) {
 
   const utcMs = now.getTime() + now.getTimezoneOffset() * 60000;
   const kst = new Date(utcMs + 9 * 3600 * 1000);
-  if (kst.getHours() < 6) {
+  if (kst.getHours() < 9) {
     kst.setDate(kst.getDate() - 1);
   }
 

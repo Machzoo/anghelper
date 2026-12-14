@@ -51,6 +51,19 @@ export function isWithinPollWindow(now = new Date()) {
   return minutes >= CFG.pollWindowStartMinutes || minutes < CFG.pollWindowEndMinutes;
 }
 
+// 조회 종료 후에도 마지막 상태를 보여주는 시간대 (19:30 ~ 익일 09:00)
+export function isWithinViewWindow(now = new Date()) {
+  const kst = getKstNow(now);
+  const minutes = kst.getHours() * 60 + kst.getMinutes();
+  return minutes >= CFG.pollWindowStartMinutes || minutes < CFG.viewWindowEndMinutes;
+}
+
+export function isWithinObserveWindow(now = new Date()) {
+  const kst = getKstNow(now);
+  const minutes = kst.getHours() * 60 + kst.getMinutes();
+  return minutes >= CFG.observeStartMinutes || minutes < CFG.observeEndMinutes;
+}
+
 export function getDeparturePollIntervalMs(now = new Date()) {
   return isWithinPollWindow(now) ? CFG.peakPollIntervalMs : CFG.outsideWindowCheckIntervalMs;
 }
@@ -58,6 +71,7 @@ export function getDeparturePollIntervalMs(now = new Date()) {
 export class WatchlistController {
   constructor() {
     this.serviceDate = getEffectiveServiceDateStr();
+    this.snapshotDate = ""; // 조회 종료 후 저장된 마지막 값을 이미 받은 기준일
     this.flightsMap = new Map();
     this.departedFlightCodes = new Set();
     // 조회 한도/오류로 최신 값을 못 받은 출발지 그룹 (화면에 안내 문구를 띄운다)
@@ -197,10 +211,14 @@ export class WatchlistController {
   async fetchDeparturesFromApi() {
     this.resetForDateIfNeeded();
 
-    // 조회 시간대 밖에서는 서버도 공공 API를 호출하지 않으므로 요청 자체를 보내지 않는다
-    if (!isWithinPollWindow()) {
+    // 조회 시간대 밖에서는 서버도 공공 API를 호출하지 않는다.
+    // 02:30~09:00에는 서버에 저장된 마지막 값을 기준일마다 한 번만 받아 화면에 유지한다 (실패하면 다음 확인 때 다시 시도)
+    const inPoll = isWithinPollWindow();
+    if (!inPoll) {
       this.sourceNotices = { icn: false, kac: false };
-      return this.getVisibleFlights();
+      if (!isWithinViewWindow() || this.snapshotDate === this.serviceDate) {
+        return this.getVisibleFlights();
+      }
     }
 
     const qs = new URLSearchParams({
@@ -227,7 +245,9 @@ export class WatchlistController {
     }
 
     const results = await Promise.all(tasks);
-    this.applyDepartureRows(results.flat());
+    const rows = results.flat();
+    this.applyDepartureRows(rows);
+    if (!inPoll && rows.length > 0) this.snapshotDate = this.serviceDate;
     return this.getVisibleFlights();
   }
 
