@@ -142,11 +142,11 @@ table.flight-table tbody tr.group-start td {
 }
 
 .col-flight {
-  width: 18%;
+  width: 22%;
 }
 
 .col-half {
-  width: 30%;
+  width: 28%;
 }
 
 .col-map {
@@ -221,14 +221,17 @@ table.flight-table tbody tr.group-start td {
 }
 
 /* 시각 아래 상태 꼬리표 (글자색은 시각과 같고 배경은 같은 색의 옅은 톤) */
+/* 시각은 끊기지 않게 한 덩어리로 두고, 자리가 모자랄 때만 꼬리표가 아래로 내려간다 */
 .takeoff-time .time-line {
-  display: block;
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .time-tag {
   display: inline-block;
-  margin-top: 3px;
-  padding: 1px 7px;
+  margin-top: 2px;
+  margin-left: 2px;
+  padding: 1px 6px;
   border-radius: 999px;
   font-size: 0.68rem;
   font-weight: 800;
