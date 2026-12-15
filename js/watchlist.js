@@ -51,6 +51,19 @@ export function isWithinPollWindow(now = new Date()) {
   return minutes >= CFG.pollWindowStartMinutes || minutes < CFG.pollWindowEndMinutes;
 }
 
+// 조회 종료 후에도 마지막 상태를 보여주는 시간대 (19:30 ~ 익일 09:00)
+export function isWithinViewWindow(now = new Date()) {
+  const kst = getKstNow(now);
+  const minutes = kst.getHours() * 60 + kst.getMinutes();
+  return minutes >= CFG.pollWindowStartMinutes || minutes < CFG.viewWindowEndMinutes;
+}
+
+export function isWithinObserveWindow(now = new Date()) {
+  const kst = getKstNow(now);
+  const minutes = kst.getHours() * 60 + kst.getMinutes();
+  return minutes >= CFG.observeStartMinutes || minutes < CFG.observeEndMinutes;
+}
+
 export function getDeparturePollIntervalMs(now = new Date()) {
   return isWithinPollWindow(now) ? CFG.peakPollIntervalMs : CFG.outsideWindowCheckIntervalMs;
 }
@@ -58,6 +71,7 @@ export function getDeparturePollIntervalMs(now = new Date()) {
 export class WatchlistController {
   constructor() {
     this.serviceDate = getEffectiveServiceDateStr();
+    this.snapshotDate = ""; // 조회 종료 후 저장된 마지막 값을 이미 받은 기준일
     this.flightsMap = new Map();
     this.departedFlightCodes = new Set();
     // 조회 한도/오류로 최신 값을 못 받은 출발지 그룹 (화면에 안내 문구를 띄운다)
@@ -84,7 +98,9 @@ export class WatchlistController {
         data = {};
       }
       this.sourceNotices[key] = !r.ok || Boolean(data.limited) || Boolean(data.rateLimited);
-      return data.flights || [];
+      const list = data.flights || [];
+      // 인천 응답에는 출발지가 없으므로 표시를 붙인다 (청주·부산은 응답에 들어 있다)
+      return key === "icn" ? list.map((row) => ({ ...row, origin: "ICN" })) : list;
     } catch (_) {
       this.sourceNotices[key] = true;
       return [];
@@ -95,18 +111,8 @@ export class WatchlistController {
     this.flightsMap.clear();
     this.departedFlightCodes.clear();
     for (const item of CFG.baseFlights) {
-      this.flightsMap.set(item.representative, {
-        ...item,
-        flightNumber: item.representative,
-        scheduledTime: "",
-        estimatedTime: "",
-        actualTakeoffTime: "",
-        hasActualTakeoff: false,
-        landedAt: null,
-        isLanded: false,
-        expiredAfterLanding: false,
-        inWindow: false,
-      });
+      // 설정 배열을 직접 건드리지 않도록 공동운항 목록은 복사해서 쓴다
+      this.flightsMap.set(item.representative, this._newFlightState({ ...item, codeshares: [...item.codeshares] }));
     }
   }
 
@@ -119,36 +125,126 @@ export class WatchlistController {
     return this.serviceDate;
   }
 
-  _matchRepresentative(rawFlightNo) {
-    if (!rawFlightNo) return null;
-    const normalized = String(rawFlightNo).replace(/\s+/g, "").toUpperCase();
+  // 공백을 없애고 대문자로 맞추며, 항공사 코드 뒤 번호의 앞자리 0을 지운다 (인천 응답의 LJ045 → LJ45)
+  _normalizeCode(raw) {
+    return String(raw || "")
+      .replace(/\s+/g, "")
+      .toUpperCase()
+      .replace(/^([A-Z0-9]{2})0+(?=\d)/, "$1");
+  }
 
+  // 이미 등록된 편 중 이 편명(공동운항 포함)을 가진 편의 대표 편명
+  _findRepresentative(code) {
+    if (!code) return null;
     for (const [rep, flight] of this.flightsMap.entries()) {
-      if (flight.codeshares.includes(normalized)) {
-        return rep;
-      }
+      if (flight.codeshares.includes(code)) return rep;
     }
-
-    if (CFG.dynamicFlightTemplates[normalized]) {
-      const tpl = CFG.dynamicFlightTemplates[normalized];
-      if (!this.flightsMap.has(tpl.representative)) {
-        this.flightsMap.set(tpl.representative, {
-          ...tpl,
-          flightNumber: tpl.representative,
-          scheduledTime: "",
-          estimatedTime: "",
-          actualTakeoffTime: "",
-          hasActualTakeoff: false,
-          landedAt: null,
-          isLanded: false,
-          expiredAfterLanding: false,
-          inWindow: false,
-        });
-      }
-      return tpl.representative;
-    }
-
     return null;
+  }
+
+  _newFlightState(base) {
+    return {
+      ...base,
+      flightNumber: base.representative,
+      scheduledTime: "",
+      estimatedTime: "",
+      actualTakeoffTime: "",
+      hasActualTakeoff: false,
+      landedAt: null,
+      isLanded: false,
+      expiredAfterLanding: false,
+      inWindow: false,
+    };
+  }
+
+  // 출발 조회 행을 (출발지, 예정시각)이 같은 것끼리 묶는다. 같은 비행기의 공동운항 편명(예: LJ45 + KE5763)이 한 묶음이 된다.
+  _groupRows(rows) {
+    const groups = new Map();
+    for (const row of rows) {
+      const codes = (Array.isArray(row.flightNumbers) && row.flightNumbers.length > 0
+        ? row.flightNumbers
+        : [row.flightNumber]
+      )
+        .map((c) => this._normalizeCode(c))
+        .filter(Boolean);
+      if (codes.length === 0) continue;
+
+      const origin = String(row.origin || "").toUpperCase();
+      const key = `${origin}|${row.scheduledTime || ""}`;
+      let g = groups.get(key);
+      if (!g) {
+        g = { origin, codes: [], rows: [] };
+        groups.set(key, g);
+      }
+      for (const c of codes) if (!g.codes.includes(c)) g.codes.push(c);
+      g.rows.push({ row, codes });
+    }
+    return Array.from(groups.values());
+  }
+
+  // 기본 목록에 없는 편을 등록하거나, 이미 등록된 편에 새 공동운항 편명을 합친다.
+  // 대한항공(KE)은 공동운항으로만 보고, 같은 묶음에 다른 항공사 편이 없으면 대한항공 단독 운항으로 본다.
+  _registerGroup(group) {
+    const sharePrefix = CFG.codeshareOnlyPrefix;
+    const operating = group.codes.filter((c) => !c.startsWith(sharePrefix));
+    const lead = operating[0] || group.codes[0];
+
+    let rep = null;
+    for (const code of group.codes) {
+      rep = this._findRepresentative(code);
+      if (rep) break;
+    }
+
+    if (rep) {
+      const flight = this.flightsMap.get(rep);
+      for (const code of group.codes) {
+        if (!flight.codeshares.includes(code)) flight.codeshares.push(code);
+      }
+      // 먼저 대한항공 단독으로 잡혔다가 운항 항공사 편이 뒤늦게 확인되면 대표 편명을 바꾼다
+      if (flight.autoRegistered && flight.representative.startsWith(sharePrefix) && operating[0]) {
+        const meta = this._airlineMeta(operating[0]);
+        if (meta) {
+          this.flightsMap.delete(rep);
+          flight.representative = operating[0];
+          flight.flightNumber = operating[0];
+          flight.airline = meta.airline;
+          flight.icao = meta.icao + this._digitsOf(operating[0]);
+          this.flightsMap.set(operating[0], flight);
+          if (this.departedFlightCodes.has(rep)) {
+            this.departedFlightCodes.delete(rep);
+            this.departedFlightCodes.add(operating[0]);
+          }
+          rep = operating[0];
+        }
+      }
+      return rep;
+    }
+
+    const meta = this._airlineMeta(lead);
+    if (!meta) return null; // 항공사가 고정이므로 목록에 없는 코드는 무시한다
+
+    const base = {
+      representative: lead,
+      codeshares: [lead, ...group.codes.filter((c) => c !== lead)],
+      origin: group.origin,
+      airline: meta.airline,
+      durationMinutes: CFG.defaultDurationMinutes[group.origin] || CFG.fallbackDurationMinutes,
+      icao: meta.icao + this._digitsOf(lead),
+      autoRegistered: true,
+    };
+    this.flightsMap.set(lead, this._newFlightState(base));
+    return lead;
+  }
+
+  _airlineMeta(code) {
+    const m = /^([A-Z0-9]{2})\d+/.exec(code || "");
+    return m ? CFG.airlineCodes[m[1]] || null : null;
+  }
+
+  _digitsOf(code) {
+    // 항공사 코드(2글자) 뒤의 편 번호만 꺼낸다 (7C2187 → 2187)
+    const m = /^[A-Z0-9]{2}(\d+)/.exec(code || "");
+    return m ? m[1] : "";
   }
 
   areAllTargetFlightsDeparted() {
@@ -171,25 +267,28 @@ export class WatchlistController {
   }
 
   applyDepartureRows(rows = []) {
-    for (const row of rows) {
-      const rep = this._matchRepresentative(row.flightNumber);
+    for (const group of this._groupRows(rows)) {
+      const rep = this._registerGroup(group);
       if (!rep) continue;
 
       const flight = this.flightsMap.get(rep);
+      // 시각은 운항 항공사 행을 우선 쓰고, 실제 이륙은 묶음 안 어느 행에서든 확인되면 인정한다
+      const lead =
+        group.rows.find((r) => r.codes.some((c) => !c.startsWith(CFG.codeshareOnlyPrefix))) || group.rows[0];
+      const row = lead.row;
       const scheduled = row.scheduledTime || flight.scheduledTime || "";
       const estimated = row.estimatedTime || flight.estimatedTime || "";
-      const actual = row.actualTakeoffTime || "";
-
-      const inWindow = isWithinScheduledWindow(scheduled);
+      const actualRow = group.rows.find((r) => r.row.actualTakeoffTime && String(r.row.actualTakeoffTime).trim() !== "");
+      const actual = actualRow ? String(actualRow.row.actualTakeoffTime).trim() : "";
 
       flight.scheduledTime = scheduled;
       flight.estimatedTime = estimated;
-      flight.inWindow = inWindow;
+      flight.inWindow = isWithinScheduledWindow(scheduled);
 
-      if (actual && actual.trim() !== "") {
-        flight.actualTakeoffTime = actual.trim();
+      if (actual) {
+        flight.actualTakeoffTime = actual;
         flight.hasActualTakeoff = true;
-        this.departedFlightCodes.add(rep);
+        this.departedFlightCodes.add(flight.representative);
       }
     }
   }
@@ -197,10 +296,14 @@ export class WatchlistController {
   async fetchDeparturesFromApi() {
     this.resetForDateIfNeeded();
 
-    // 조회 시간대 밖에서는 서버도 공공 API를 호출하지 않으므로 요청 자체를 보내지 않는다
-    if (!isWithinPollWindow()) {
+    // 조회 시간대 밖에서는 서버도 공공 API를 호출하지 않는다.
+    // 02:30~09:00에는 서버에 저장된 마지막 값을 기준일마다 한 번만 받아 화면에 유지한다 (실패하면 다음 확인 때 다시 시도)
+    const inPoll = isWithinPollWindow();
+    if (!inPoll) {
       this.sourceNotices = { icn: false, kac: false };
-      return this.getVisibleFlights();
+      if (!isWithinViewWindow() || this.snapshotDate === this.serviceDate) {
+        return this.getVisibleFlights();
+      }
     }
 
     const qs = new URLSearchParams({
@@ -209,6 +312,8 @@ export class WatchlistController {
     });
 
     const tasks = [];
+    // 이번에 조회하지 않는 출발지의 오래된 실패 안내는 지운다
+    this.sourceNotices = { icn: false, kac: false };
 
     if (this.hasUndepartedFlightsForOrigin("ICN")) {
       tasks.push(this._fetchSource("icn", `/api/icn-departures?${qs.toString()}`));
@@ -227,7 +332,9 @@ export class WatchlistController {
     }
 
     const results = await Promise.all(tasks);
-    this.applyDepartureRows(results.flat());
+    const rows = results.flat();
+    this.applyDepartureRows(rows);
+    if (!inPoll && rows.length > 0) this.snapshotDate = this.serviceDate;
     return this.getVisibleFlights();
   }
 

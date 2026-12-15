@@ -288,12 +288,12 @@
           <input type="number" id="phpRate" step="0.01" value="20.63" />
         </div>
         <div class="field">
-          <label for="grandmaRate">할머니 예상환율 (PHP/USD)</label>
+          <label for="grandmaRate">할머니 예상 환율 (PHP/USD)</label>
           <input type="number" id="grandmaRate" step="0.01" value="63.9" />
         </div>
       </div>
 
-      <p class="block-title" id="budgetBlockTitle">총 사용예산 입력</p>
+      <p class="block-title" id="budgetBlockTitle">총 사용 예산 입력</p>
       <div class="budget-grid">
         <div class="field">
           <label for="krwBudget" id="budgetLabel">원화 예산 (KRW)</label>
@@ -441,7 +441,7 @@
       modePhpToKrwBtn.classList.toggle("active", !isKrw);
       modeKrwToPhpBtn.setAttribute("aria-selected", String(isKrw));
       modePhpToKrwBtn.setAttribute("aria-selected", String(!isKrw));
-      budgetBlockTitle.textContent = isKrw ? "총 사용예산 입력" : "필요 페소 입력";
+      budgetBlockTitle.textContent = isKrw ? "총 사용 예산 입력" : "필요 페소 입력";
       budgetLabel.textContent = isKrw ? "원화 예산 (KRW)" : "필요 페소 (PHP)";
       resultTitle.textContent = isKrw ? "총 예상 페소" : "총 필요 원화";
       krwBudgetInput.placeholder = isKrw ? "예: 1,000,000" : "예: 50,000";

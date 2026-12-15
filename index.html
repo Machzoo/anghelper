@@ -266,7 +266,7 @@
         </div>
 
         <div class="status-box">
-          <span class="status-label">최근 지진 (클락 반경 300km)</span>
+          <span class="status-label">최근 지진 (클락 반경 300 km)</span>
           <span class="status-value" id="statusQuakeValue">불러오는 중...</span>
           <span class="status-sub" id="statusQuakeSub">최근 7일 기준 조회 중</span>
         </div>
@@ -312,7 +312,7 @@
 
         <a href="flight-track.html" class="menu-card">
           <span class="menu-card-title">비행 조회</span>
-          <span class="menu-card-sub">클락행 비행 상태 및 항적 지도</span>
+          <span class="menu-card-sub">클락행 비행 상태 조회</span>
         </a>
 
         <a href="bus.html" class="menu-card">
@@ -403,15 +403,15 @@
         const idx = times.findIndex((t) => t.startsWith(nowHourPrefix));
         const pop = idx >= 0 && probs[idx] != null ? probs[idx] : "-";
 
-        document.getElementById("statusWeatherValue").textContent = `${temp}°C · ${desc}`;
+        document.getElementById("statusWeatherValue").textContent = `${temp} °C · ${desc}`;
         document.getElementById("statusWeatherSub").textContent = "앙헬레스 · 클락 현재 기상";
 
         if (precip > 0) {
           document.getElementById("statusRainValue").textContent = `비 내림 (${precip} mm)`;
-          document.getElementById("statusRainSub").textContent = `현재 강수 관측 · 강수확률 ${pop}%`;
+          document.getElementById("statusRainSub").textContent = `현재 강수 관측 · 강수 확률 ${pop}%`;
         } else {
           document.getElementById("statusRainValue").textContent = "강수 없음";
-          document.getElementById("statusRainSub").textContent = `현재 강수량 0 mm · 강수확률 ${pop}%`;
+          document.getElementById("statusRainSub").textContent = `현재 강수량 0 mm · 강수 확률 ${pop}%`;
         }
 
         return { precip, code };
@@ -446,7 +446,7 @@
         document.getElementById("statusQuakeValue").textContent =
           `규모 ${Number.isFinite(mag) ? mag.toFixed(1) : "-"} · 최근 7일 ${features.length}건`;
         document.getElementById("statusQuakeSub").textContent =
-          `가장 큰 지진: 클락에서 ${dist ?? "-"}km · ${when}`;
+          `가장 큰 지진: 클락에서 ${dist ?? "-"} km · ${when}`;
 
         return { latestMag: Number.isFinite(mag) ? mag : 0 };
       }
@@ -555,12 +555,12 @@
 
         const s = storms[0]; // 클락에 가장 가까운 태풍
         const level = { Red: "적색", Orange: "주황", Green: "녹색" }[s.alertLevel] || "";
-        const wind = s.windKmh ? ` · 최대풍속 ${s.windKmh}km/h` : "";
+        const wind = s.windKmh ? ` · 최대 풍속 ${s.windKmh} km/h` : "";
         const more = storms.length > 1 ? ` (외 ${storms.length - 1}개)` : "";
 
         document.getElementById("statusTyphoonValue").textContent = `태풍 ${s.name}${more}`;
         document.getElementById("statusTyphoonSub").textContent =
-          `클락 ${s.direction}쪽 ${s.distanceKm.toLocaleString("ko-KR")}km${wind}${level ? ` · ${level} 경보` : ""}`;
+          `클락 ${s.direction}쪽 ${s.distanceKm.toLocaleString("ko-KR")} km${wind}${level ? ` · ${level} 경보` : ""}`;
 
         return { near: s.distanceKm <= 800 || s.alertLevel !== "Green" };
       }

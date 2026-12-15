@@ -5,6 +5,8 @@ import {
   parseTimeToServiceMinutes,
   getDeparturePollIntervalMs,
   isWithinPollWindow,
+  isWithinViewWindow,
+  isWithinObserveWindow,
 } from "./watchlist.js";
 
 const AIRLINE_LOGOS = {
@@ -28,7 +30,7 @@ const AIRPORT_NAMES = {
   ICN: "인천",
   PUS: "부산",
   CJJ: "청주",
-  CRK: "클라크",
+  CRK: "클락",
 };
 
 class WatchlistView {
@@ -50,6 +52,17 @@ class WatchlistView {
     this._scheduleNextDeparturePoll();
     this._startLandingLoop();
     this._startLocalUiTick();
+    this._startObserveLoop();
+  }
+
+  // ADS-B 관찰 기록: 20:00~04:00에 1분마다 서버를 호출한다 (서버가 1분에 한 번만 실제 조회). 결과는 화면에 쓰지 않는다
+  _startObserveLoop() {
+    const ping = () => {
+      if (!isWithinObserveWindow()) return;
+      fetch("/api/adsb-observe", { cache: "no-store" }).catch(() => {});
+    };
+    ping();
+    this.observeTimerId = setInterval(ping, CFG.observeIntervalMs);
   }
 
   _setStatusText(text) {
@@ -149,7 +162,7 @@ class WatchlistView {
       if (!this.controller.areAllTargetFlightsDeparted()) {
         this._scheduleNextDeparturePoll();
       } else {
-        this._setStatusText("이륙 확인 완료");
+        this._setStatusText("출발 확인 완료");
       }
     }, delay);
   }
@@ -161,6 +174,14 @@ class WatchlistView {
     }
 
     if (!isWithinPollWindow()) {
+      // 02:30~09:00: 저장된 마지막 값을 한 번 받아 그대로 보여준다 (새 조회는 하지 않음)
+      if (isWithinViewWindow()) {
+        await this.controller.fetchDeparturesFromApi();
+        this.evaluateLocalTimeStates();
+        this.render();
+        this._setStatusText("마지막 상태 표시 중 (조회는 19:30부터)");
+        return;
+      }
       this.render();
       this._setStatusText("대기 중 (조회 시간 19:30~02:30)");
       return;
@@ -214,17 +235,18 @@ class WatchlistView {
 
   evaluateLocalTimeStates(now = new Date()) {
     const nowMs = now.getTime();
+
+    // 기준일이 바뀌면(09:00) 전날 착륙 확인 기록을 비운다
+    if (this._confirmedDate !== this.controller.serviceDate) {
+      this._confirmedDate = this.controller.serviceDate;
+      this.confirmedLandedReps.clear();
+    }
+
     const flights = this.controller.getVisibleFlights();
 
     for (const flight of flights) {
-      if (flight.isLanded && flight.landedAt) {
-        if (nowMs - flight.landedAt >= CFG.landedDisplayDurationMs) {
-          flight.isLanded = false;
-          flight.landedAt = null;
-          flight.expiredAfterLanding = true;
-        }
-        continue;
-      }
+      // 착륙 표시는 기준일이 끝날 때(09:00 롤오버)까지 그대로 유지한다
+      if (flight.isLanded) continue;
 
       if (flight.hasActualTakeoff && !this.confirmedLandedReps.has(flight.representative)) {
         const sinceTakeoff = this._minutesSinceTakeoff(flight, now);
@@ -283,7 +305,7 @@ class WatchlistView {
 
     const diffToTakeoff = refMin - this._getNowServiceMinutes(now);
     if (diffToTakeoff <= CFG.preDepartureLeadMinutes) {
-      return "이륙 전";
+      return "이륙 준비";
     }
     return "";
   }
@@ -301,20 +323,31 @@ class WatchlistView {
     const est = this._formatTimeDisplay(flight.estimatedTime);
     const actual = this._formatTimeDisplay(flight.actualTakeoffTime);
 
+    // 시각 아래에 상태 꼬리표를 붙인다: 예정(회색) / 지연(주황) / 변경(파랑, 앞당겨짐) / 이륙(초록)
+    const tag = (cls, text) => `<span class="time-tag ${cls}">${text}</span>`;
+    const wrap = (timeHtml, tagHtml) => `<span class="time-line">${timeHtml}</span>${tagHtml}`;
+
     // 1) 실제 이륙시간이 있으면: 예정시간 취소선 + 이륙시간
     if (actual) {
-      if (sched && actual !== sched) {
-        return `<span class="time-strike">${sched}</span> <strong class="time-actual">${actual}</strong>`;
-      }
-      return `<strong class="time-actual">${actual}</strong>`;
+      const timeHtml =
+        sched && actual !== sched
+          ? `<span class="time-strike">${sched}</span> <strong class="time-actual">${actual}</strong>`
+          : `<strong class="time-actual">${actual}</strong>`;
+      return wrap(timeHtml, tag("tag-actual", "이륙"));
     }
 
-    // 2) 변경시간이 있으면: 예정시간 취소선 + 변경시간
+    // 2) 변경시간이 있으면: 예정시간 취소선 + 변경시간 (늦어지면 지연, 빨라지면 변경)
     if (est && est !== sched) {
-      return `<span class="time-strike">${sched}</span> <span class="time-est">${est}</span>`;
+      const schedMin = parseTimeToServiceMinutes(flight.scheduledTime);
+      const estMin = parseTimeToServiceMinutes(flight.estimatedTime);
+      const earlier = schedMin !== null && estMin !== null && estMin < schedMin;
+      return wrap(
+        `<span class="time-strike">${sched}</span> <span class="${earlier ? "time-early" : "time-est"}">${est}</span>`,
+        earlier ? tag("tag-early", "변경") : tag("tag-delay", "지연")
+      );
     }
 
-    return `<span>${sched || "-"}</span>`;
+    return wrap(`<span>${sched || "-"}</span>`, sched ? tag("tag-sched", "예정") : "");
   }
 
   _renderStatusCellHtml(flight, status) {
@@ -325,8 +358,8 @@ class WatchlistView {
     if (status === "착륙") {
       return `<span class="status-badge status-landed">착륙</span>`;
     }
-    if (status === "이륙 전") {
-      return `<span class="status-badge status-before">이륙 전</span>`;
+    if (status === "이륙 준비") {
+      return `<span class="status-badge status-before">이륙 준비</span>`;
     }
     return "";
   }
@@ -370,7 +403,7 @@ class WatchlistView {
                   <span>${CFG.destination}</span>
                   <strong>${pct}%</strong>
                 </div>
-                <div class="map-route-note">진행률은 이륙 시각 기준 추정치입니다.</div>
+                <div class="map-route-note">진행률은 출발 시각 기준 추정치입니다.</div>
               </td>
             </tr>
           `

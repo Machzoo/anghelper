@@ -214,7 +214,7 @@
               </a>
               <a href="flight-track.html" role="menuitem">
                 <span class="menu-popup-title">비행 조회</span>
-                <span class="menu-popup-sub">관심 편명 비행 상태 및 항적 지도</span>
+                <span class="menu-popup-sub">클락행 비행 상태 조회</span>
               </a>
               <a href="bus.html" role="menuitem">
                 <span class="menu-popup-title">제네시스 버스</span>

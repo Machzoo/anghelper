@@ -4,7 +4,7 @@
 // - 호출 예산·캐시·429 중단 표시는 Redis로 모든 인스턴스(운영/프리뷰)가 공유한다 (api/_redis.js)
 // - 조회 허용 시간(KST 19:30 ~ 익일 02:30) 밖에서는 공공 API를 호출하지 않는다
 
-import { cacheGet, cacheSet, createBudget, lockAcquire, lockRelease } from "./_redis.js";
+import { cacheGet, cacheSet, createBudget, isProduction, lockAcquire, lockRelease } from "./_redis.js";
 
 const BASE_URL = "https://apis.data.go.kr/B551177/StatusOfPassengerFlightsDeOdp";
 const WATCH_DEST = "CRK";
@@ -18,7 +18,7 @@ const budget = createBudget("icn", { prodCap: 200, previewCap: 50 });
 
 const POLL_START_MIN = 19 * 60 + 30;
 const POLL_END_MIN = 2 * 60 + 30;
-const DAY_ROLLOVER_HOUR = 6; // 00:00~05:59 KST는 전날 기준
+const DAY_ROLLOVER_HOUR = 9; // 00:00~08:59 KST는 전날 기준
 
 const cacheByDate = new Map(); // date -> { expiresAt, flights, limited }
 const inflightByDate = new Map();
@@ -96,6 +96,9 @@ function toFlights(list) {
         estimatedTime,
         actualTakeoffTime,
         remark,
+        // 공동운항 구분 확인용 (화면은 쓰지 않는다)
+        codeshare: String(it.codeshare || "").trim(),
+        masterflightid: String(it.masterflightid || "").trim().toUpperCase(),
       };
     });
 }
@@ -166,12 +169,13 @@ async function refreshDate(serviceKey, searchDate) {
 
   // 실패하면 잠시 쉬고, 이전 값이 있으면 그대로 보여준다
   const retryMs = result.rateLimited ? LIMITED_RECHECK_MS : FAIL_RETRY_MS;
+  const keep = prev?.flights?.length ? prev.flights : (await loadCache(searchDate))?.flights || [];
   await storeCache(searchDate, {
     expiresAt: now + retryMs,
-    flights: prev?.flights || [],
+    flights: keep,
     limited: Boolean(result.rateLimited),
   });
-  if (prev?.flights?.length) return { ok: true, flights: prev.flights, stale: true, limited: Boolean(result.rateLimited) };
+  if (keep.length) return { ok: true, flights: keep, stale: true, limited: Boolean(result.rateLimited) };
   return { ok: false, error: result.error, rateLimited: Boolean(result.rateLimited) };
 }
 
@@ -193,6 +197,15 @@ export default async function handler(req, res) {
     // 조회 허용 시간 밖이면 공공 API를 호출하지 않는다
     if (!isInPollWindow(clock.minutes)) {
       return res.status(200).json({ flights: cached?.flights || [], outsideWindow: true });
+    }
+
+    // 프리뷰(비운영) 배포는 공공 API를 호출하지 않고, 공유 캐시를 읽기만 한다 (운영 캐시를 덮어쓰지 않음)
+    if (!isProduction()) {
+      return res.status(200).json({
+        flights: cached?.flights || [],
+        readOnly: true,
+        ...(cached?.limited ? { limited: true } : {}),
+      });
     }
 
     if (cached && cached.expiresAt > now) {
