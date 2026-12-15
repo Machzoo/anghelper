@@ -215,6 +215,46 @@ table.flight-table tbody tr.group-start td {
   font-weight: 800;
 }
 
+.takeoff-time .time-early {
+  color: #1d4ed8;
+  font-weight: 800;
+}
+
+/* 시각 아래 상태 꼬리표 (글자색은 시각과 같고 배경은 같은 색의 옅은 톤) */
+.takeoff-time .time-line {
+  display: block;
+}
+
+.time-tag {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.time-tag.tag-sched {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.time-tag.tag-delay {
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.time-tag.tag-early {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.time-tag.tag-actual {
+  background: #dcfce7;
+  color: #15803d;
+}
+
 .airline-banner {
   display: inline-flex;
   align-items: center;

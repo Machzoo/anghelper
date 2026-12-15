@@ -323,20 +323,31 @@ class WatchlistView {
     const est = this._formatTimeDisplay(flight.estimatedTime);
     const actual = this._formatTimeDisplay(flight.actualTakeoffTime);
 
+    // 시각 아래에 상태 꼬리표를 붙인다: 예정(회색) / 지연(주황) / 변경(파랑, 앞당겨짐) / 이륙(초록)
+    const tag = (cls, text) => `<span class="time-tag ${cls}">${text}</span>`;
+    const wrap = (timeHtml, tagHtml) => `<span class="time-line">${timeHtml}</span>${tagHtml}`;
+
     // 1) 실제 이륙시간이 있으면: 예정시간 취소선 + 이륙시간
     if (actual) {
-      if (sched && actual !== sched) {
-        return `<span class="time-strike">${sched}</span> <strong class="time-actual">${actual}</strong>`;
-      }
-      return `<strong class="time-actual">${actual}</strong>`;
+      const timeHtml =
+        sched && actual !== sched
+          ? `<span class="time-strike">${sched}</span> <strong class="time-actual">${actual}</strong>`
+          : `<strong class="time-actual">${actual}</strong>`;
+      return wrap(timeHtml, tag("tag-actual", "이륙"));
     }
 
-    // 2) 변경시간이 있으면: 예정시간 취소선 + 변경시간
+    // 2) 변경시간이 있으면: 예정시간 취소선 + 변경시간 (늦어지면 지연, 빨라지면 변경)
     if (est && est !== sched) {
-      return `<span class="time-strike">${sched}</span> <span class="time-est">${est}</span>`;
+      const schedMin = parseTimeToServiceMinutes(flight.scheduledTime);
+      const estMin = parseTimeToServiceMinutes(flight.estimatedTime);
+      const earlier = schedMin !== null && estMin !== null && estMin < schedMin;
+      return wrap(
+        `<span class="time-strike">${sched}</span> <span class="${earlier ? "time-early" : "time-est"}">${est}</span>`,
+        earlier ? tag("tag-early", "변경") : tag("tag-delay", "지연")
+      );
     }
 
-    return `<span>${sched || "-"}</span>`;
+    return wrap(`<span>${sched || "-"}</span>`, sched ? tag("tag-sched", "예정") : "");
   }
 
   _renderStatusCellHtml(flight, status) {
