@@ -312,6 +312,8 @@ export class WatchlistController {
     });
 
     const tasks = [];
+    // 이번에 조회하지 않는 출발지의 오래된 실패 안내는 지운다
+    this.sourceNotices = { icn: false, kac: false };
 
     if (this.hasUndepartedFlightsForOrigin("ICN")) {
       tasks.push(this._fetchSource("icn", `/api/icn-departures?${qs.toString()}`));

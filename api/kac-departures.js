@@ -1,4 +1,4 @@
-import { cacheGet, cacheSet, createBudget, lockAcquire, lockRelease } from "./_redis.js";
+import { cacheGet, cacheSet, createBudget, isProduction, lockAcquire, lockRelease } from "./_redis.js";
 
 function getEffectiveKacDate(requestedDate = "", now = new Date()) {
   const cleaned = String(requestedDate || "").replace(/\D/g, "").trim();
@@ -516,7 +516,7 @@ export default async function handler(req, res) {
 
     const inWindow = isInPollWindow(getKstClock().minutes);
     const loaded = await loadWatchedKacItems(keyParam, searchDate, {
-      allowFetch: inWindow,
+      allowFetch: inWindow && isProduction(), // 프리뷰는 공유 상태를 읽기만 한다
       debug: query.debug === "1",
     });
     if (!loaded.ok) {
