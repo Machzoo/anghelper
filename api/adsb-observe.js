@@ -6,7 +6,7 @@
 // - 결과 보기: /api/adsb-observe?view=summary[&day=YYYY-MM-DD]  /  ?view=raw[&cs=JNA45&limit=300]
 // - 화면 표시나 착륙 판정에는 아직 쓰지 않는다 (기록만 한다)
 
-import { kstDayKey, listPush, listRange, lockAcquire, redisEnabled, cacheGet, cacheSet, createBudget } from "./_redis.js";
+import { isProduction, kstDayKey, listPush, listRange, lockAcquire, redisEnabled, cacheGet, cacheSet, createBudget } from "./_redis.js";
 
 const CRK = { lat: 15.186, lon: 120.56 };
 const RADIUS_NM = 60;
@@ -392,6 +392,11 @@ async function runView(req, res) {
 export default async function handler(req, res) {
   try {
     if (req.query?.view) return await runView(req, res);
+    // 프리뷰는 기록하지 않는다 (운영과 같은 Redis를 쓰므로 중복 기록·예산 소진을 막는다). 조회(view)만 가능.
+    if (!isProduction()) {
+      res.setHeader("Cache-Control", "no-store");
+      return res.status(200).json({ ok: true, skipped: "preview" });
+    }
     return await runObserve(req, res);
   } catch (e) {
     res.setHeader("Cache-Control", "no-store");
