@@ -76,6 +76,7 @@ export class WatchlistController {
     this.departedFlightCodes = new Set();
     // 조회 한도/오류로 최신 값을 못 받은 출발지 그룹 (화면에 안내 문구를 띄운다)
     this.sourceNotices = { icn: false, kac: false };
+    this.hasFetched = false; // 오늘 조회가 한 번이라도 끝났는지 (빈 목록 안내 문구용)
     this._initBaseFlights();
   }
 
@@ -120,6 +121,7 @@ export class WatchlistController {
     const nextDate = getEffectiveServiceDateStr(now);
     if (nextDate !== this.serviceDate) {
       this.serviceDate = nextDate;
+      this.hasFetched = false;
       this._initBaseFlights();
     }
     return this.serviceDate;
@@ -208,7 +210,7 @@ export class WatchlistController {
           flight.representative = operating[0];
           flight.flightNumber = operating[0];
           flight.airline = meta.airline;
-          flight.icao = meta.icao + this._digitsOf(operating[0]);
+          flight.icao = meta.icao + this._callsignNumber(operating[0]);
           this.flightsMap.set(operating[0], flight);
           if (this.departedFlightCodes.has(rep)) {
             this.departedFlightCodes.delete(rep);
@@ -229,7 +231,7 @@ export class WatchlistController {
       origin: group.origin,
       airline: meta.airline,
       durationMinutes: CFG.defaultDurationMinutes[group.origin] || CFG.fallbackDurationMinutes,
-      icao: meta.icao + this._digitsOf(lead),
+      icao: meta.icao + this._callsignNumber(lead),
       autoRegistered: true,
     };
     this.flightsMap.set(lead, this._newFlightState(base));
@@ -247,6 +249,11 @@ export class WatchlistController {
     return m ? m[1] : "";
   }
 
+  // 항공기가 보내는 콜사인은 번호가 3자리 미만이면 0으로 채운다 (LJ45 → JNA045)
+  _callsignNumber(code) {
+    return this._digitsOf(code).padStart(3, "0");
+  }
+
   areAllTargetFlightsDeparted() {
     const activeFlights = Array.from(this.flightsMap.values()).filter((f) => f.inWindow);
     if (activeFlights.length === 0) return false;
@@ -256,14 +263,17 @@ export class WatchlistController {
   }
 
   hasUndepartedFlightsForOrigin(originCode) {
+    let known = false;
     for (const f of this.flightsMap.values()) {
       if (f.origin === originCode) {
+        known = true;
         if (!f.hasActualTakeoff && !this.departedFlightCodes.has(f.representative)) {
           return true;
         }
       }
     }
-    return false;
+    // 아직 그 출발지의 편을 하나도 모르면(기본 등록이 없으므로) 처음 조회해서 찾아야 한다
+    return !known;
   }
 
   applyDepartureRows(rows = []) {
@@ -332,6 +342,7 @@ export class WatchlistController {
     }
 
     const results = await Promise.all(tasks);
+    this.hasFetched = true;
     const rows = results.flat();
     this.applyDepartureRows(rows);
     if (!inPoll && rows.length > 0) this.snapshotDate = this.serviceDate;

@@ -32,8 +32,14 @@ function toCallsign(code) {
   return IATA_TO_ICAO[m[1]] + m[2];
 }
 
+// 항공기가 보내는 콜사인은 번호 앞에 0이 붙을 수 있어(JNA045) 비교할 때는 0을 뗀 형태(JNA45)로 맞춘다
+function normCs(cs) {
+  const m = /^([A-Z]{3})0*(\d{1,4})$/.exec(String(cs || "").trim().toUpperCase());
+  return m ? m[1] + m[2] : String(cs || "").trim().toUpperCase();
+}
+
 function labelOf(callsign) {
-  const m = /^([A-Z]{3})(\d+)$/.exec(callsign || "");
+  const m = /^([A-Z]{3})0*(\d+)$/.exec(callsign || "");
   if (!m || !ICAO_TO_IATA[m[1]]) return { fn: "", airline: "" };
   return { fn: ICAO_TO_IATA[m[1]] + m[2], airline: AIRLINE_NAME[m[1]] };
 }
@@ -169,7 +175,7 @@ function buildRecords(list, tSec, srcName, targets) {
 
   for (const a of all) {
     // 저장본에서 대상 편을 찾았으면 그 편만, 못 찾았으면 항공사 접두어로 대신한다
-    const isToday = targets.size > 0 && targets.has(a.cs);
+    const isToday = targets.size > 0 && targets.has(normCs(a.cs));
     const isOurs = targets.size > 0 ? isToday : OUR_CALLSIGN.test(a.cs);
     // 접두어는 같지만 오늘 목록에 없는 콜사인은 이름만 남긴다 (편명 변환이 어긋났는지 확인용)
     if (targets.size > 0 && !isToday && OUR_CALLSIGN.test(a.cs) && otherPrefix.length < 10) otherPrefix.push(a.cs);
