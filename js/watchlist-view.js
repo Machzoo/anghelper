@@ -372,6 +372,17 @@ class WatchlistView {
     el.hidden = !text;
   }
 
+  // 목록이 비었을 때 상황에 맞는 안내 문구
+  _emptyMessage() {
+    if (isWithinPollWindow()) {
+      return this.controller.hasFetched
+        ? "조회된 클락행 항공편이 없습니다."
+        : "오늘의 항공편을 조회하는 중입니다.";
+    }
+    if (isWithinViewWindow()) return "표시할 항공편이 없습니다.";
+    return "오늘의 항공편 조회는 19시 30분부터 시작됩니다.";
+  }
+
   render() {
     const now = new Date();
     this.evaluateLocalTimeStates(now);
@@ -379,6 +390,11 @@ class WatchlistView {
     this._renderNotice();
 
     if (!this.el.tableBody) return;
+
+    if (flights.length === 0) {
+      this.el.tableBody.innerHTML = `<tr class="empty-row"><td colspan="4">${this._emptyMessage()}</td></tr>`;
+      return;
+    }
 
     const rowsHtml = flights
       .map((f, index) => {

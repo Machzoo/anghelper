@@ -562,3 +562,11 @@ tr.map-detail-row td {
   line-height: 1.5;
   color: var(--muted);
 }
+
+/* 목록이 비었을 때 안내 문구 */
+.flight-table .empty-row td {
+  padding: 28px 12px;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.95rem;
+}

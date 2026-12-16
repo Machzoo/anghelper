@@ -35,49 +35,8 @@ export const WATCHLIST_CONFIG = {
   originOrder: ["ICN", "PUS", "CJJ"],
   airlineOrder: ["제주항공", "진에어", "아시아나항공", "에어로케이"],
 
-  // 기본 대상 항공편 (7C2187 미포함 -> API 응답에 실제 있을 때만 동적 추가)
-  baseFlights: [
-    {
-      representative: "LJ45",
-      codeshares: ["LJ45", "KE5763"],
-      origin: "ICN",
-      airline: "진에어",
-      durationMinutes: 240,
-      icao: "JNA45",
-    },
-    {
-      representative: "OZ707",
-      codeshares: ["OZ707", "KE5655"],
-      origin: "ICN",
-      airline: "아시아나항공",
-      durationMinutes: 240,
-      icao: "AAR707",
-    },
-    {
-      representative: "LJ641",
-      codeshares: ["LJ641", "KE5765"],
-      origin: "PUS",
-      airline: "진에어",
-      durationMinutes: 214,
-      icao: "JNA641",
-    },
-    {
-      representative: "7C2107",
-      codeshares: ["7C2107"],
-      origin: "ICN",
-      airline: "제주항공",
-      durationMinutes: 245,
-      icao: "JJA2107",
-    },
-    {
-      representative: "RF521",
-      codeshares: ["RF521"],
-      origin: "CJJ",
-      airline: "에어로케이",
-      durationMinutes: 222,
-      icao: "EOK521",
-    },
-  ],
+  // 항공편 목록은 출발 조회에서 클락행으로 잡힌 편만 자동 등록한다 (미리 등록해 두는 편 없음)
+  baseFlights: [],
 
   // 기본 목록에 없는 편(편명 변경, 추가 편)은 출발 조회에서 잡히면 자동으로 등록한다.
   // 항공사 코드 → 항공사 이름 / 콜사인 접두어. 대한항공(KE)은 공동운항으로만 붙고, 짝이 없으면 대한항공 단독 운항으로 본다.
