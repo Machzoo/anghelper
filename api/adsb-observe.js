@@ -163,6 +163,7 @@ function normalize(ac) {
     sn: round(num(ac.seen), 0),
     sp: round(num(ac.seen_pos), 0),
     rs: round(num(ac.rssi), 0),
+    st: String(ac.type || ""), // 신호 종류 (adsb_icao, mlat, mode_s 등) — 콜사인이 빠지는 이유 확인용
   };
 }
 
@@ -216,33 +217,46 @@ async function runObserve(req, res) {
   const tSec = Math.floor(now / 1000);
   const day = serviceDay(now);
   const targets = await loadTargets(now);
-  const attempts = [];
-  let got = null;
+  // 두 소스를 같이 조회해 둘 다 기록한다 (소스마다 수신 범위가 달라 낮은 고도 접근 신호가 한쪽에만 잡힐 수 있다)
+  const results = await Promise.all(SOURCES.map((src) => fetchSource(src)));
+  const attempts = results.map((r) => ({
+    name: r.name,
+    status: r.status,
+    ...(r.error ? { error: r.error } : {}),
+    ms: r.ms,
+  }));
+  const okResults = results.filter((r) => r.list);
+  const got = okResults.length > 0;
 
-  for (const src of SOURCES) {
-    const r = await fetchSource(src);
-    attempts.push({ name: r.name, status: r.status, ...(r.error ? { error: r.error } : {}), ms: r.ms });
-    if (r.list) {
-      got = r;
-      break;
-    }
-  }
-
-  const last = { t: tSec, day, attempts, ok: Boolean(got), count: got ? got.list.length : 0, targets: targets.size };
+  const last = {
+    t: tSec,
+    day,
+    attempts,
+    ok: got,
+    count: okResults.reduce((n, r) => Math.max(n, r.list.length), 0),
+    targets: targets.size,
+  };
   const writes = [];
 
-  if (got) {
-    const { samples, stats } = buildRecords(got.list, tSec, got.name, targets);
-    writes.push(listPush(`adsb:obs:${day}`, samples.map((s) => JSON.stringify(s)), DATA_TTL_SEC));
+  for (const r of okResults) {
+    const { samples, stats } = buildRecords(r.list, tSec, r.name, targets);
+    if (samples.length > 0) writes.push(listPush(`adsb:obs:${day}`, samples.map((x) => JSON.stringify(x)), DATA_TTL_SEC));
     writes.push(listPush(`adsb:stats:${day}`, [JSON.stringify(stats)], DATA_TTL_SEC));
-  } else {
-    // 전부 실패한 시도도 기록해 원인(403 등)을 볼 수 있게 한다
-    writes.push(listPush(`adsb:fail:${day}`, [JSON.stringify({ t: tSec, attempts })], DATA_TTL_SEC));
+  }
+  if (!got || okResults.length < results.length) {
+    // 실패한 소스는 원인(403·429 등)을 볼 수 있게 남긴다. 하나라도 성공했으면 partial로 표시한다
+    writes.push(
+      listPush(
+        `adsb:fail:${day}`,
+        [JSON.stringify({ t: tSec, attempts: attempts.filter((a) => a.status !== 200 || a.error), ...(got ? { partial: true } : {}) })],
+        DATA_TTL_SEC
+      )
+    );
   }
   writes.push(cacheSet("adsb:last", last, DATA_TTL_SEC));
   await Promise.all(writes);
 
-  return res.status(200).json({ ok: Boolean(got), count: last.count, attempts });
+  return res.status(200).json({ ok: got, count: last.count, attempts });
 }
 
 function parseList(rows) {
@@ -312,11 +326,21 @@ async function runView(req, res) {
       lastDist: null,
       lastRate: null,
       lastSrc: "",
+      bySrc: {},
+      signals: new Set(),
     });
     f.hex.add(s.hex);
     if (s.td) f.today = true;
     if (s.reg) f.reg = s.reg;
     if (s.ty) f.type = s.ty;
+    if (s.st) f.signals.add(s.st);
+    const b = (f.bySrc[s.src] ||= { samples: 0, minAlt: null, lastAlt: null, lastT: 0 });
+    b.samples += 1;
+    if (typeof s.alt === "number" && (b.minAlt === null || s.alt < b.minAlt)) b.minAlt = s.alt;
+    if (s.t >= b.lastT) {
+      b.lastT = s.t;
+      b.lastAlt = s.alt;
+    }
     f.first = Math.min(f.first, s.t);
     f.samples += 1;
     if (s.alt === "ground") f.groundSeen += 1;
@@ -353,11 +377,15 @@ async function runView(req, res) {
       lastBaroRate: f.lastRate,
       groundSamples: f.groundSeen,
       lastSource: f.lastSrc,
+      signalTypes: Array.from(f.signals),
+      bySource: Object.fromEntries(
+        Object.entries(f.bySrc).map(([k, b]) => [k, { samples: b.samples, minAltFt: b.minAlt, lastAlt: b.lastAlt, lastSeen: fmtKst(b.lastT) }])
+      ),
     }))
     .sort((a, b) => (a.firstSeen < b.firstSeen ? -1 : 1));
 
   // 조회 간격이 3분 넘게 비는 구간 (탭이 꺼져 있던 시간 확인용)
-  const times = stats.map((s) => s.t).sort((a, b) => a - b);
+  const times = Array.from(new Set(stats.map((s) => s.t))).sort((a, b) => a - b);
   const gaps = [];
   for (let i = 1; i < times.length; i++) {
     if (times[i] - times[i - 1] > 180) {
@@ -374,12 +402,16 @@ async function runView(req, res) {
 
   return res.status(200).json({
     day,
-    polls: stats.length,
+    polls: times.length,
     firstPoll: fmtKst(times[0]),
     lastPoll: fmtKst(times[times.length - 1]),
     gapsOver3min: gaps,
     sources: srcCount,
-    failedPolls: fails.length,
+    failedPolls: fails.filter((f) => !f.partial).length,
+    sourceFailures: fails.reduce((o, f) => {
+      for (const a of f.attempts || []) o[`${a.name}:${a.error || a.status}`] = (o[`${a.name}:${a.error || a.status}`] || 0) + 1;
+      return o;
+    }, {}),
     lastFailures: fails.slice(-5).map((f) => ({ kst: fmtKst(f.t), attempts: f.attempts })),
     coverage: {
       avgAircraftInRadius: stats.length ? Math.round(stats.reduce((n, s) => n + s.total, 0) / stats.length) : 0,
