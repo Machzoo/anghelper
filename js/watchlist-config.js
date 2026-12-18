@@ -49,9 +49,9 @@ export const WATCHLIST_CONFIG = {
   },
   codeshareOnlyPrefix: "KE",
   // 자동 등록 편의 비행시간(분): 출발지별 기본값
-  // (2026-12-09~17 실제 평균: 인천 약 226분, 부산 약 213분, 청주 약 221분)
-  defaultDurationMinutes: { ICN: 226, PUS: 213, CJJ: 221 },
-  fallbackDurationMinutes: 226,
+  // (부산·청주는 2026-12-09~17 실제 평균. 인천은 출발 시각이 게이트 출발 기준이라 이륙 기준 평균 약 226분에 지상 이동을 더한 245분)
+  defaultDurationMinutes: { ICN: 245, PUS: 213, CJJ: 221 },
+  fallbackDurationMinutes: 245,
 
   // ADS-B 신호 기반 착륙 판정·진행률 (끄면 기존 방식: 콜사인 조회 + 시간 계산만 사용)
   // 판정 기준(고도·무신호 시간·남은 시간표)은 서버 api/_landing.js의 LANDING_RULES에 있다
