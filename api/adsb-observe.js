@@ -6,6 +6,7 @@
 // - 결과 보기: /api/adsb-observe?view=summary[&day=YYYY-MM-DD]  /  ?view=raw[&cs=JNA45&limit=300]
 // - 화면 표시나 착륙 판정에는 아직 쓰지 않는다 (기록만 한다)
 
+import { LANDING_RULES, flightTimeToEpoch, isTargetActive, publicTrack, updateTracks, evaluateTrack } from "./_landing.js";
 import { isProduction, kstDayKey, listPush, listRange, lockAcquire, redisEnabled, cacheGet, cacheSet, createBudget } from "./_redis.js";
 
 const CRK = { lat: 15.186, lon: 120.56 };
@@ -44,19 +45,28 @@ function labelOf(callsign) {
   return { fn: ICAO_TO_IATA[m[1]] + m[2], airline: AIRLINE_NAME[m[1]] };
 }
 
-let targetCache = { day: "", at: 0, set: new Set() };
+let targetCache = { day: "", at: 0, set: new Set(), info: new Map() };
 
-// 오늘 출발 조회에 잡힌 클락행 편의 콜사인 집합 (저장본을 읽고 몇 분간 인스턴스 메모리에 둔다)
-async function loadTargets(now) {
+// 오늘 출발 조회에 잡힌 클락행 편의 콜사인 집합과 편별 시각 정보
+// (저장본을 읽고 몇 분간 인스턴스 메모리에 둔다) info: 콜사인 → { tk: 이륙 epoch ms | null, sched: 예정 epoch ms | null }
+async function loadTargetInfo(now) {
   const flightDay = kstDayKey(now - 9 * 3600 * 1000).replace(/-/g, "");
   if (targetCache.day === flightDay && now - targetCache.at < TARGET_CACHE_MS && targetCache.set.size > 0) {
-    return targetCache.set;
+    return targetCache;
   }
   const [icn, kac] = await Promise.all([cacheGet(`icn:cache:${flightDay}`), cacheGet("kac:state")]);
   const set = new Set();
+  const info = new Map();
+  const put = (cs, sched, actual) => {
+    if (!cs) return;
+    set.add(cs);
+    const schedMs = flightTimeToEpoch(flightDay, sched);
+    const tkMs = actual ? flightTimeToEpoch(flightDay, actual) : null;
+    const prev = info.get(cs);
+    info.set(cs, { sched: schedMs ?? prev?.sched ?? null, tk: tkMs ?? prev?.tk ?? null });
+  };
   for (const f of icn?.flights || []) {
-    const cs = toCallsign(f?.flightNumber);
-    if (cs) set.add(cs);
+    put(toCallsign(f?.flightNumber), f?.scheduledTime, f?.actualTakeoffTime);
   }
   for (const entry of kac?.rows || []) {
     const row = Array.isArray(entry) ? entry[1] : null;
@@ -64,23 +74,32 @@ async function loadTargets(now) {
     if (String(row.CITY || "").toUpperCase() !== "CRK" || String(row.IO || "").toUpperCase() !== "O") continue;
     const d = String(row.FLIGHT_DATE || "").replace(/\D/g, "");
     if (d && d !== flightDay) continue;
-    const cs = toCallsign(row.AIR_FLN);
-    if (cs) set.add(cs);
+    const std = String(row.STD || "").replace(/\D/g, "").slice(-4);
+    const etd = String(row.ETD || "").replace(/\D/g, "").slice(-4);
+    const rmk = `${row.RMK_KOR || ""} ${row.RMK_ENG || ""}`.toUpperCase();
+    const departed = rmk.includes("출발") || rmk.includes("이륙") || rmk.includes("DEPARTED");
+    put(toCallsign(row.AIR_FLN), std, departed ? etd || std : "");
   }
-  if (set.size > 0) targetCache = { day: flightDay, at: now, set };
-  return set;
+  if (set.size > 0) targetCache = { day: flightDay, at: now, set, info };
+  return { day: flightDay, at: now, set, info };
 }
+
+async function loadTargets(now) {
+  return (await loadTargetInfo(now)).set;
+}
+
 const UA = "AngHelper-observer/1.0 (non-commercial travel helper; contact via site)";
 
 // airplanes.live는 Vercel 서버에서 403으로 막혀 있어(2026-12-15 확인) 쓰지 않는다
+// adsb.fi를 먼저 조회한다(2026-12-17 관찰: 성공 100%, 더 낮은 고도까지 수신). 실패했을 때만 adsb.lol로 대신한다
 const SOURCES = [
-  {
-    name: "adsb.lol",
-    url: () => `https://api.adsb.lol/v2/point/${CRK.lat}/${CRK.lon}/${RADIUS_NM}`,
-  },
   {
     name: "adsb.fi",
     url: () => `https://opendata.adsb.fi/api/v3/lat/${CRK.lat}/lon/${CRK.lon}/dist/${RADIUS_NM}`,
+  },
+  {
+    name: "adsb.lol",
+    url: () => `https://api.adsb.lol/v2/point/${CRK.lat}/${CRK.lon}/${RADIUS_NM}`,
   },
 ];
 
@@ -205,6 +224,34 @@ async function runObserve(req, res) {
   if (!redisEnabled()) {
     return res.status(200).json({ ok: false, skipped: "no-redis" });
   }
+  const day = serviceDay(now);
+  const tInfo = await loadTargetInfo(now);
+  const targets = tInfo.set;
+  const trackKey = `adsb:track:${day}`;
+  const trackState = (await cacheGet(trackKey)) || { tracks: {}, hexToCs: {} };
+  // 편별 조회 구간(이륙 2시간 50분 뒤 ~ 4시간 30분 뒤, 착륙 판정 뒤 10분까지)에 든 편이 하나라도 있을 때만 조회한다
+  // 대상 정보가 없으면(저장본 비어 있음) 기존 20:00~04:00 구간을 그대로 쓴다
+  if (targets.size > 0) {
+    let anyKnown = false;
+    let anyActive = false;
+    const nowMsV = now;
+    for (const cs of targets) {
+      const inf = tInfo.info.get(cs) || { tk: null, sched: null };
+      const tr = trackState.tracks[cs];
+      const landedAt = tr ? evaluateTrack(tr, nowMsV).landedAt : null;
+      const act = isTargetActive(inf, nowMsV, landedAt);
+      if (act === null) continue;
+      anyKnown = true;
+      if (act) {
+        anyActive = true;
+        break;
+      }
+    }
+    if (anyKnown && !anyActive) {
+      return res.status(200).json({ ok: true, skipped: "no-flight-in-window" });
+    }
+  }
+
   const locked = await lockAcquire("adsb:observe", LOCK_SEC);
   if (!locked) {
     return res.status(200).json({ ok: true, skipped: "recent" });
@@ -215,10 +262,13 @@ async function runObserve(req, res) {
   }
 
   const tSec = Math.floor(now / 1000);
-  const day = serviceDay(now);
-  const targets = await loadTargets(now);
-  // 두 소스를 같이 조회해 둘 다 기록한다 (소스마다 수신 범위가 달라 낮은 고도 접근 신호가 한쪽에만 잡힐 수 있다)
-  const results = await Promise.all(SOURCES.map((src) => fetchSource(src)));
+  // adsb.fi를 먼저 조회하고, 실패했을 때만 adsb.lol로 대신한다 (호출 수 절반)
+  const results = [];
+  for (const src of SOURCES) {
+    const r = await fetchSource(src);
+    results.push(r);
+    if (r.list) break;
+  }
   const attempts = results.map((r) => ({
     name: r.name,
     status: r.status,
@@ -252,6 +302,11 @@ async function runObserve(req, res) {
         DATA_TTL_SEC
       )
     );
+  }
+  if (got) {
+    // 대상 편의 최신 신호로 추적 상태를 갱신한다 (착륙 판정·진행률 계산용)
+    const updated = updateTracks(trackState, okResults[0].list.map(normalize), tSec, targets);
+    writes.push(cacheSet(trackKey, updated, DATA_TTL_SEC));
   }
   writes.push(cacheSet("adsb:last", last, DATA_TTL_SEC));
   await Promise.all(writes);

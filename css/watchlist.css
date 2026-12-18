@@ -336,6 +336,13 @@ table.flight-table tbody tr.group-start td {
   border: 1px solid #fcd34d;
 }
 
+.landed-time {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: #92400e;
+  white-space: nowrap;
+}
+
 .info-box {
   display: none;
   border: 1px solid #bfdbfe;

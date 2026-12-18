@@ -43,6 +43,9 @@ class WatchlistView {
     this.landingTimerId = null;
     this.uiTickTimerId = null;
     this.confirmedLandedReps = new Set();
+    // ADS-B 추적 결과 (정규화한 콜사인 → 추적 정보)
+    this.tracks = new Map();
+    this.trackTimerId = null;
   }
 
   start() {
@@ -53,6 +56,7 @@ class WatchlistView {
     this._startLandingLoop();
     this._startLocalUiTick();
     this._startObserveLoop();
+    this._startTrackLoop();
   }
 
   // ADS-B 관찰 기록: 20:00~04:00에 1분마다 서버를 호출한다 (서버가 1분에 한 번만 실제 조회). 결과는 화면에 쓰지 않는다
@@ -63,6 +67,74 @@ class WatchlistView {
     };
     ping();
     this.observeTimerId = setInterval(ping, CFG.observeIntervalMs);
+  }
+
+  // ADS-B 추적 결과를 1분마다 받아 착륙 판정·진행률에 쓴다 (서버는 CDN 30초 캐시)
+  _startTrackLoop() {
+    const cfg = CFG.adsbTrack;
+    if (!cfg || !cfg.enabled) return;
+    const run = () => this.fetchTracks();
+    // 화면을 연 직후에도 한 번 받아 둔다 (목록 조회가 끝난 뒤)
+    setTimeout(run, 2500);
+    this.trackTimerId = setInterval(run, cfg.pollIntervalMs);
+  }
+
+  _hasTrackCandidates(now = new Date()) {
+    const cfg = CFG.adsbTrack;
+    return this.controller.getVisibleFlights().some((f) => {
+      if (!f.hasActualTakeoff || (f.isLanded && f.landSource === "track")) return false;
+      const since = this._minutesSinceTakeoff(f, now);
+      return since !== null && since >= cfg.startAfterTakeoffMinutes;
+    });
+  }
+
+  async fetchTracks() {
+    if (!this._hasTrackCandidates()) return;
+    try {
+      const res = await fetch("/api/adsb-track", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !Array.isArray(data.tracks)) return;
+      this.tracks = new Map(data.tracks.map((t) => [t.cs, t]));
+      this.evaluateLocalTimeStates();
+      this.render();
+    } catch (_) {
+      // 다음 주기에서 재시도
+    }
+  }
+
+  // 콜사인 비교용: 번호 앞의 0을 뗀다 (JNA045 → JNA45)
+  _normCallsign(cs) {
+    const m = /^([A-Z]{3})0*(\d{1,4})$/.exec(String(cs || "").trim().toUpperCase());
+    return m ? m[1] + m[2] : String(cs || "").trim().toUpperCase();
+  }
+
+  _trackFor(flight) {
+    if (!CFG.adsbTrack || !CFG.adsbTrack.enabled || this.tracks.size === 0) return null;
+    const keys = [flight.icao, flight.representative].filter(Boolean).map((c) => this._normCallsign(c));
+    for (const k of keys) {
+      if (this.tracks.has(k)) return this.tracks.get(k);
+    }
+    // 대표 편명(예: LJ45)을 콜사인(JNA45)으로 바꾼 것도 확인
+    const m = /^([A-Z0-9]{2})0*(\d{1,4})$/.exec(String(flight.representative || "").toUpperCase());
+    const meta = m && CFG.airlineCodes[m[1]];
+    if (meta) {
+      const k = meta.icao + m[2];
+      if (this.tracks.has(k)) return this.tracks.get(k);
+    }
+    return null;
+  }
+
+  // 신호가 최근에 있는 비행 중 편인지 (이 동안은 시간 계산만으로 착륙 처리하지 않는다)
+  _hasFreshTrack(flight, nowMs, withinMin = 6) {
+    const t = this._trackFor(flight);
+    return !!t && t.status === "flying" && nowMs - t.lastSeen <= withinMin * 60000;
+  }
+
+  // 현지(필리핀, UTC+8) 시각 H:MM
+  _formatLocalTime(ms) {
+    const d = new Date(ms + 8 * 3600 * 1000);
+    return `${d.getUTCHours()}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
   }
 
   _setStatusText(text) {
@@ -226,8 +298,9 @@ class WatchlistView {
     return this._getNowServiceMinutes(now) - takeoffMin;
   }
 
-  _markFlightLanded(flight, landedAtMs = Date.now()) {
+  _markFlightLanded(flight, landedAtMs = Date.now(), source = "") {
     flight.isLanded = true;
+    flight.landSource = source;
     flight.landedAt = landedAtMs;
     flight.expiredAfterLanding = false;
     this.confirmedLandedReps.add(flight.representative);
@@ -240,18 +313,39 @@ class WatchlistView {
     if (this._confirmedDate !== this.controller.serviceDate) {
       this._confirmedDate = this.controller.serviceDate;
       this.confirmedLandedReps.clear();
+      this.tracks = new Map();
     }
 
     const flights = this.controller.getVisibleFlights();
 
     for (const flight of flights) {
+      // 시간 계산만으로 착륙 처리했는데 신호가 최근에 다시 잡히면 비행 중으로 되돌린다
+      if (flight.isLanded && flight.landSource === "time" && this._hasFreshTrack(flight, nowMs)) {
+        flight.isLanded = false;
+        flight.landedAt = null;
+        flight.landSource = "";
+        this.confirmedLandedReps.delete(flight.representative);
+      }
+      // 신호로 판정한 착륙이 나오면 시간 계산·조회로 처리한 착륙 시각을 신호 기준 시각으로 바꾼다
+      if (flight.isLanded && flight.landSource !== "track") {
+        const tr = this._trackFor(flight);
+        if (tr && tr.status === "landed") this._markFlightLanded(flight, tr.landedAt || nowMs, "track");
+      }
       // 착륙 표시는 기준일이 끝날 때(09:00 롤오버)까지 그대로 유지한다
       if (flight.isLanded) continue;
 
+      // 1순위: ADS-B 신호 추적으로 판정한 착륙 (시각은 마지막 신호 기준 추정값)
+      const track = this._trackFor(flight);
+      if (track && track.status === "landed" && flight.hasActualTakeoff) {
+        this._markFlightLanded(flight, track.landedAt || nowMs, "track");
+        continue;
+      }
+
+      // 3순위: 시간 계산 (신호가 최근에 잡히는 중이면 비행 중으로 보고 미룬다)
       if (flight.hasActualTakeoff && !this.confirmedLandedReps.has(flight.representative)) {
         const sinceTakeoff = this._minutesSinceTakeoff(flight, now);
-        if (sinceTakeoff !== null && sinceTakeoff >= flight.durationMinutes) {
-          this._markFlightLanded(flight, nowMs);
+        if (sinceTakeoff !== null && sinceTakeoff >= flight.durationMinutes && !this._hasFreshTrack(flight, nowMs)) {
+          this._markFlightLanded(flight, nowMs - (sinceTakeoff - flight.durationMinutes) * 60000, "time");
         }
       }
     }
@@ -269,8 +363,8 @@ class WatchlistView {
       const sinceTakeoff = this._minutesSinceTakeoff(flight, now);
       if (sinceTakeoff === null) return false;
 
-      if (sinceTakeoff >= flight.durationMinutes) {
-        this._markFlightLanded(flight, nowMs);
+      if (sinceTakeoff >= flight.durationMinutes && !this._hasFreshTrack(flight, nowMs)) {
+        this._markFlightLanded(flight, nowMs - (sinceTakeoff - flight.durationMinutes) * 60000, "time");
         return false;
       }
 
@@ -284,7 +378,7 @@ class WatchlistView {
         if (!res.ok) continue;
         const data = await res.json();
         if (data && data.landed === true) {
-          this._markFlightLanded(flight, nowMs);
+          this._markFlightLanded(flight, nowMs, "lookup");
         }
       } catch (_) {
         // 다음 주기에서 재시도
@@ -310,12 +404,25 @@ class WatchlistView {
     return "";
   }
 
+  // 진행률: 신호가 있으면 (이륙 후 경과) / (경과 + 남은 시간 추정), 없으면 평균 비행시간 대비 경과.
+  // 신호가 들어올 때마다 다시 계산하고, 내려가지 않으며, 착륙 확인 전에는 상한을 넘지 않는다
   _computeProgressPercent(flight, now = new Date()) {
     if (!flight.hasActualTakeoff || flight.isLanded) return 0;
     const since = this._minutesSinceTakeoff(flight, now);
     if (since === null || since <= 0) return 0;
-    const ratio = since / (flight.durationMinutes || 240);
-    return Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+    const cap = (CFG.adsbTrack && CFG.adsbTrack.maxProgressBeforeLanded) || 99;
+
+    let ratio = since / (flight.durationMinutes || 240);
+    const track = this._trackFor(flight);
+    if (track && track.status === "flying" && typeof track.remainMin === "number") {
+      const silentMin = Math.max(0, (now.getTime() - track.lastSeen) / 60000);
+      const remain = Math.max(0.5, track.remainMin - silentMin);
+      ratio = since / (since + remain);
+    }
+    let pct = Math.round(Math.max(0, Math.min(cap / 100, ratio)) * 100);
+    pct = Math.max(pct, flight.progressPct || 0);
+    flight.progressPct = Math.min(cap, pct);
+    return flight.progressPct;
   }
 
   _renderTimeHtml(flight) {
@@ -356,7 +463,10 @@ class WatchlistView {
       return `<button type="button" class="show-map-btn" data-show-map="${flight.representative}" aria-expanded="${isOpen}">${isOpen ? "닫기" : "비행 현황"}</button>`;
     }
     if (status === "착륙") {
-      return `<span class="status-badge status-landed">착륙</span>`;
+      const timeHtml = flight.landedAt
+        ? `<div class="landed-time">현지 ${this._formatLocalTime(flight.landedAt)}</div>`
+        : "";
+      return `<span class="status-badge status-landed">착륙</span>${timeHtml}`;
     }
     if (status === "이륙 준비") {
       return `<span class="status-badge status-before">이륙 준비</span>`;
@@ -380,7 +490,7 @@ class WatchlistView {
         : "오늘의 항공편을 조회하는 중입니다.";
     }
     if (isWithinViewWindow()) return "표시할 항공편이 없습니다.";
-    return "오늘의 항공편 조회는 19시 30분부터 시작됩니다.";
+    return "오늘의 항공편 조회는 19시 30분부터 가능합니다.";
   }
 
   render() {
@@ -419,7 +529,7 @@ class WatchlistView {
                   <span>${CFG.destination}</span>
                   <strong>${pct}%</strong>
                 </div>
-                <div class="map-route-note">진행률은 출발 시각 기준 추정치입니다.</div>
+                <div class="map-route-note">${this._trackFor(f) ? "진행률은 항공기 신호 기준 추정치입니다." : "진행률은 출발 시각 기준 추정치입니다."}</div>
               </td>
             </tr>
           `
