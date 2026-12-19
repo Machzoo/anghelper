@@ -16,7 +16,7 @@ const places = [
   { category: "Bar", name: "딤플", lat: 15.1663344, lng: 120.5844886, desc: "오픈: 낮 10:00 / 밤 17:00\nBF(Pesos): 낮 5,000 / 밤 5,000", link: "낮: https://naver.me/xQJbLQOp\n낮: https://discord.gg/EhNXhaJfYF\n밤: https://discord.gg/V59AWXn4P6" },
   { category: "Bar", name: "라스베가스", lat: 15.1667136, lng: 120.5860916, desc: "오픈: 낮 11:00 / 밤 18:00\nBF(Pesos): 5,000", link: "" },
   { category: "Bar", name: "레오파드", lat: 15.167486, lng: 120.5887813, desc: "오픈: 11:00\nBF(Pesos): 4,500", link: "" },
-  { category: "Bar", name: "로프티", lat: 15.1671867, lng: 120.5868769, desc: "오픈: 낮 09:00 / 밤 17:00\nBF(Pesos): 등급제 (5,500 - 6,500)", link: "낮: https://t.me/+sJ8GKO2CC5kwNWQ1\n밤: https://t.me/+8UQCdwpqf2cxNjM1" },
+  { category: "Bar", name: "로프티", lat: 15.1671867, lng: 120.5868769, desc: "오픈: 낮 09:00 / 밤 17:00\nBF(Pesos): 등급제 (5,500 - 6,500)", link: "낮: https://t.me/+sJ8GKO2CC5kwNWQ1\n밤: https://t.me/+Q-eoi_Xc_uY5NmE1" },
   { category: "Bar", name: "마돈나", lat: 15.1672912, lng: 120.5878583, desc: "오픈: 밤 17:00\nBF(Pesos): 등급제 (8,000부터)", link: "" },
   { category: "Bar", name: "바나나", lat: 15.167397, lng: 120.587582, desc: "오픈: 낮 09:30 / 밤 17:00\nBF(Pesos): 등급제 (5,000 - 6,000)", link: "낮: https://t.me/barnana_day/\n밤: https://band.us/band/100156496/" },
   { category: "Bar", name: "바니바니 (영업 중단)", lat: 15.1671741, lng: 120.5893838, desc: "오픈: 낮 10:00 / 밤 16:00\nBF(Pesos): 4,000", link: "통합: https://discord.gg/EqnJeQtgSW" },
