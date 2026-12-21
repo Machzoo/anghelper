@@ -148,7 +148,8 @@ const REFRESH_TTL_MS = 5 * 60 * 1000; // 서버 갱신 최소 간격
 const FAIL_RETRY_MS = 30 * 1000; // 조회 실패 시 재시도 대기
 const LIMITED_RECHECK_MS = 5 * 60 * 1000; // 한도에 막힌 동안 상태를 다시 확인하는 간격 (공공 API는 호출하지 않음)
 const MIN_FULL_SCAN_GAP_MS = 30 * 60 * 1000; // 전체 재탐색 최소 간격
-const MAX_FULL_SCANS_PER_DAY = 2; // 모든 인스턴스 합쳐 하루 전체 탐색 상한
+const MAX_FULL_SCANS_PER_DAY = 4; // 모든 인스턴스 합쳐 하루 전체 탐색 상한 (주기 재탐색 포함)
+const PERIODIC_FULL_SCAN_MS = 90 * 60 * 1000; // 새 편(놓친 편·부정기편)을 찾기 위한 주기 전체 재탐색 간격
 const NARROW_RADIUS = 1; // 평소 갱신: 기억한 페이지 앞뒤 1페이지
 const WIDE_RADIUS = 4; // 편이 안 보일 때: 앞뒤 4페이지로 확장 (전체 탐색보다 훨씬 저렴)
 const MAX_WIDE_REFRESH_PER_DAY = 8; // 모든 인스턴스 합쳐 하루 확장 갱신 상한
@@ -383,6 +384,11 @@ async function refreshWatched(keyParam, searchDate) {
     if (result.ok && needsRescan(result, searchDate) && (await canFullScan(now))) {
       result = null;
     }
+
+    // 처음부터 못 찾은 편은 '사라진 편'이 아니라 위 조건에 걸리지 않으므로, 일정 시간마다 전체를 다시 훑어 새 편을 찾는다
+    if (result && result.ok && now - watchState.lastFullScanAt >= PERIODIC_FULL_SCAN_MS && (await canFullScan(now))) {
+      result = null;
+    }
   }
 
   if (!result) {
@@ -408,6 +414,13 @@ async function refreshWatched(keyParam, searchDate) {
   }
 
   if (mode === "full") {
+    // 전체 탐색 결과로 교체하되, 이미 알고 있던 오늘 편(출발한 편 포함)이 이번 목록에서 안 보여도 지우지 않는다
+    const kept = new Map();
+    for (const [key, row] of watchState.rows) {
+      if (rowFlightDate(row) === searchDate && !result.rows.has(key)) kept.set(key, row);
+    }
+    for (const [key, row] of result.rows) kept.set(key, row);
+    result.rows = kept;
     watchState.rows = result.rows;
     watchState.pages = result.pages;
     watchState.totalPages = result.totalPages;
