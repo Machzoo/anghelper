@@ -57,16 +57,21 @@ async function loadTargetInfo(now) {
   const [icn, kac] = await Promise.all([cacheGet(`icn:cache:${flightDay}`), cacheGet("kac:state")]);
   const set = new Set();
   const info = new Map();
-  const put = (cs, sched, actual) => {
+  const put = (cs, sched, actual, origin) => {
     if (!cs) return;
     set.add(cs);
     const schedMs = flightTimeToEpoch(flightDay, sched);
     const tkMs = actual ? flightTimeToEpoch(flightDay, actual) : null;
     const prev = info.get(cs);
-    info.set(cs, { sched: schedMs ?? prev?.sched ?? null, tk: tkMs ?? prev?.tk ?? null });
+    info.set(cs, {
+      sched: schedMs ?? prev?.sched ?? null,
+      tk: tkMs ?? prev?.tk ?? null,
+      // 공동운항 묶음 키: 출발지 + 예정시각이 같은 편은 한 비행기 (화면의 묶는 기준과 같다)
+      grp: `${origin}|${sched || ""}`,
+    });
   };
   for (const f of icn?.flights || []) {
-    put(toCallsign(f?.flightNumber), f?.scheduledTime, f?.actualTakeoffTime);
+    put(toCallsign(f?.flightNumber), f?.scheduledTime, f?.actualTakeoffTime, "ICN");
   }
   for (const entry of kac?.rows || []) {
     const row = Array.isArray(entry) ? entry[1] : null;
@@ -78,7 +83,7 @@ async function loadTargetInfo(now) {
     const etd = String(row.ETD || "").replace(/\D/g, "").slice(-4);
     const rmk = `${row.RMK_KOR || ""} ${row.RMK_ENG || ""}`.toUpperCase();
     const departed = rmk.includes("출발") || rmk.includes("이륙") || rmk.includes("DEPARTED");
-    put(toCallsign(row.AIR_FLN), std, departed ? etd || std : "");
+    put(toCallsign(row.AIR_FLN), std, departed ? etd || std : "", String(row.AIRPORT || "").toUpperCase());
   }
   if (set.size > 0) targetCache = { day: flightDay, at: now, set, info };
   return { day: flightDay, at: now, set, info };
@@ -231,15 +236,23 @@ async function runObserve(req, res) {
   const trackState = (await cacheGet(trackKey)) || { tracks: {}, hexToCs: {} };
   // 편별 조회 구간(이륙 2시간 50분 뒤 ~ 4시간 30분 뒤, 착륙 판정 뒤 10분까지)에 든 편이 하나라도 있을 때만 조회한다
   // 대상 정보가 없으면(저장본 비어 있음) 기존 20:00~04:00 구간을 그대로 쓴다
+  const tFor = (cs) => tInfo.info.get(cs) || { tk: null, sched: null, grp: "" };
   if (targets.size > 0) {
     let anyKnown = false;
     let anyActive = false;
-    const nowMsV = now;
+    // 같은 묶음(공동운항)의 한 편이 착륙하면 묶음 전체를 착륙으로 본다
+    // (KAL5xxx 같은 공동운항 번호는 하늘에 나타나지 않아 스스로는 착륙 판정이 나지 않는다)
+    const groupLanded = new Map();
     for (const cs of targets) {
-      const inf = tInfo.info.get(cs) || { tk: null, sched: null };
       const tr = trackState.tracks[cs];
-      const landedAt = tr ? evaluateTrack(tr, nowMsV).landedAt : null;
-      const act = isTargetActive(inf, nowMsV, landedAt);
+      const inf = tFor(cs);
+      const la = tr ? evaluateTrack(tr, now).landedAt : null;
+      if (la && inf.grp && (!groupLanded.has(inf.grp) || la < groupLanded.get(inf.grp))) groupLanded.set(inf.grp, la);
+    }
+    for (const cs of targets) {
+      const inf = tFor(cs);
+      const landedAt = groupLanded.get(inf.grp) ?? null;
+      const act = isTargetActive(inf, now, landedAt);
       if (act === null) continue;
       anyKnown = true;
       if (act) {

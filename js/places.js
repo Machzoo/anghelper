@@ -35,7 +35,7 @@ const places = [
   { category: "Bar", name: "위스키", lat: 15.1673242, lng: 120.588608, desc: "오픈: 낮 / 밤 16:00\nBF(Pesos): 등급제 (5,000 - 6,000)", link: "밤: https://t.me/barwhisky" },
   { category: "Bar", name: "제이", lat: 15.1673028, lng: 120.5885034, desc: "오픈: 낮 / 밤 16:00\nBF(Pesos): 등급제 (5,000 - 6,000)", link: "낮: https://t.me/GENESISMorning\n밤: https://band.us/n/a8aab212Fcs8K" },
   { category: "Bar", name: "체리", lat: 15.1669438, lng: 120.5858064, desc: "오픈: 낮 10:00 / 밤 16:00\nBF(Pesos): 등급제 (5,000 - 6,000)", link: "낮: https://t.me/+LCuNkeUzCIw4NWU1" },
-  { category: "Bar", name: "코스플레이", lat: 15.1672334, lng: 120.5879885, desc: "오픈: 낮 12:00 / 밤 16:00\nBF(Pesos): 5,500 - 7,000", link: "" },
+  { category: "Bar", name: "코스플레이", lat: 15.1672334, lng: 120.5879885, desc: "오픈: 낮 12:00 / 밤 16:00\nBF(Pesos): 5,500 - 7,000", link: "통합: https://discord.gg/7nptgcZejG" },
   { category: "Bar", name: "클럽스카이", lat: 15.1673114, lng: 120.5866643, desc: "BF(Pesos): 5,000", link: "" },
   { category: "Bar", name: "텍사스", lat: 15.1673779, lng: 120.5889471, desc: "BF(Pesos): 4,500", link: "통합: https://discord.gg/RM5exfjWkA" },
   { category: "Bar", name: "티져스", lat: 15.1667861, lng: 120.5864917, desc: "", link: "통합: https://t.me/ohnanabar\n통합: https://discord.gg/HsprqbMyEc" },

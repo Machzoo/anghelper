@@ -1,11 +1,10 @@
 // 착륙 판정용 공통 규칙 (서버 전용). 2026-12-17·18 밤 관찰값(adsb.fi, 클락 기준)으로 만든 값이라 며칠 더 쌓이면 다듬는다.
-// - 마지막 신호의 고도가 낮고(하강 중) 일정 시간 신호가 없으면 착륙으로 판정한다
+// - 마지막 신호의 고도가 낮고(하강 중) 그 고도의 남은 시간이 지나도 새 신호가 없으면 착륙으로 판정한다
 // - 착륙 시각은 "마지막 신호 시각 + 고도별 남은 시간"으로 추정한다
 // - 고도가 높을 때(HIGH_ALT_FT 이상)는 남은 시간이 들쭉날쭉해 판정하지 않는다
 
 export const LANDING_RULES = {
   maxLandedAltFt: 3500, // 이 고도 이하에서 신호가 끊겨야 착륙으로 본다
-  silenceMin: 4, // 마지막 신호 뒤 신호가 없는 시간(분)
   cancelWithinMin: 10, // 착륙 판정 뒤 같은 기체가 낮은 고도로 다시 잡히면 취소하는 기한(분)
   freezeAfterMin: 10, // 이 시간 이상 신호가 없으면 기체(hex) 연결을 끊는다(같은 기체의 복귀편 오인 방지)
   highAltFt: 8000, // 이 이상이면 남은 시간을 고정값으로 쓴다
@@ -98,7 +97,8 @@ export function evaluateTrack(track, nowMs, rules = LANDING_RULES) {
   if (track.alt === 0) return { status: "landed", landedAt: lastMs, remainMin: 0 };
   const lowAndDescending =
     typeof track.alt === "number" && track.alt <= rules.maxLandedAltFt && (track.br === null || track.br <= 0);
-  if (lowAndDescending && silentMin >= rules.silenceMin) {
+  // 마지막 신호 + 남은 시간(추정 착륙 시각)이 지났는데 새 신호가 없으면 착륙
+  if (lowAndDescending && estLandMs !== null && nowMs >= estLandMs) {
     return { status: "landed", landedAt: Math.round(estLandMs), remainMin: 0 };
   }
   if (silentMin >= rules.freezeAfterMin && !lowAndDescending) {
