@@ -6,12 +6,28 @@
   <title>Ang Helper</title>
   <link rel="stylesheet" href="css/watchlist.css" />
   <script type="module" src="js/watchlist-view.js"></script>
+  <script type="module" src="js/schedule-calendar.js"></script>
 </head>
 <body>
   <div id="siteHeader"></div>
   <script src="js/header.js"></script>
 
   <main>
+    <section class="panel schedule-panel" id="schedulePanel" hidden>
+      <div class="sch-top">
+        <h2 class="sch-title">운항 시간표</h2>
+        <div class="sch-nav">
+          <button type="button" class="sch-nav-btn" id="schPrev" aria-label="이전 주">&lt;</button>
+          <span class="sch-range" id="schRange" aria-live="polite"></span>
+          <button type="button" class="sch-nav-btn" id="schNext" aria-label="다음 주">&gt;</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="sch-table" id="schTable"></table>
+      </div>
+      <p class="sch-legend">● 운항일</p>
+    </section>
+
     <section class="panel">
       <div class="panel-top">
         <div class="panel-heading">
