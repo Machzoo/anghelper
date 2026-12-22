@@ -454,7 +454,8 @@ html[data-theme="dark"] table.sch-table .sch-origin {
   background: #1a2438;
 }
 
-html[data-theme="dark"] .sch-dot {
+html[data-theme="dark"] .sch-dot,
+html[data-theme="dark"] .sch-plane-legend {
   color: #60a5fa;
 }
 

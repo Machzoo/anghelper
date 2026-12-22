@@ -28,6 +28,23 @@ function formatTime(t) {
   return `${t.slice(0, 2)}:${t.slice(2)}`;
 }
 
+const SVG_NS = "http://www.w3.org/2000/svg";
+function planeIcon(extraClass) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("class", extraClass);
+  svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(SVG_NS, "path");
+  path.setAttribute("fill", "currentColor");
+  path.setAttribute("d", "M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5z");
+  svg.appendChild(path);
+  return svg;
+}
+
+function ymd(iso) {
+  return `${iso.slice(0, 4)}.${Number(iso.slice(5, 7))}.${Number(iso.slice(8, 10))}`;
+}
+
 function md(iso) {
   return `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 }
@@ -105,8 +122,9 @@ function render(data, weekIdx) {
         if (idx === data.todayIndex) td.className = "is-today";
         else if (idx < data.todayIndex) td.className = "is-past";
         if (row.cells[idx] === "1") {
-          const dot = el("span", "sch-dot", "●");
+          const dot = el("span", "sch-dot");
           dot.setAttribute("aria-label", "운항");
+          dot.appendChild(planeIcon("sch-plane"));
           td.appendChild(dot);
         }
         tr.appendChild(td);
@@ -117,7 +135,7 @@ function render(data, weekIdx) {
   }
   table.appendChild(tbody);
 
-  document.getElementById("schRange").textContent = `${md(days[0]).replace("/", ".")} ~ ${md(days[6]).replace("/", ".")}`;
+  document.getElementById("schRange").textContent = `${ymd(days[0])} ~ ${ymd(days[6])}`;
   document.getElementById("schPrev").disabled = weekIdx <= 0;
   document.getElementById("schNext").disabled = weekIdx >= Math.floor(data.days.length / 7) - 1;
 }

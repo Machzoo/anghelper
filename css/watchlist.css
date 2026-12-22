@@ -716,8 +716,21 @@ table.sch-table .sch-airline {
 
 .sch-dot {
   color: #1d4ed8;
-  font-size: 0.9rem;
   line-height: 1;
+  display: inline-flex;
+}
+
+.sch-plane {
+  width: 22px;
+  height: 22px;
+  transform: rotate(45deg);
+}
+
+.sch-plane-legend {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  color: #1d4ed8;
 }
 
 table.sch-table .is-today {
@@ -794,5 +807,12 @@ table.sch-table .is-past {
 
   table.sch-table .sch-dow {
     font-size: 0.64rem;
+  }
+  .sch-plane {
+    width: 19px;
+    height: 19px;
+  }
+  .sch-range {
+    font-size: 0.82rem;
   }
 }
