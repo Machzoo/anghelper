@@ -82,9 +82,13 @@
         border-color: #0f172a;
       }
       .site-header-wrap .theme-toggle-btn {
-        width: 40px;
         height: 40px;
-        padding: 0;
+        padding: 0 14px;
+        gap: 7px;
+        font-size: 0.92rem;
+        font-weight: 700;
+        font-family: inherit;
+        white-space: nowrap;
         border-radius: 10px;
         border: 2px solid #475569;
         background: #ffffff;
@@ -104,6 +108,15 @@
       }
       html[data-theme="dark"] .site-header-wrap .theme-toggle-btn .icon-sun {
         display: block;
+      }
+      .site-header-wrap .theme-toggle-btn .label-light {
+        display: none;
+      }
+      html[data-theme="dark"] .site-header-wrap .theme-toggle-btn .label-light {
+        display: inline;
+      }
+      html[data-theme="dark"] .site-header-wrap .theme-toggle-btn .label-dark {
+        display: none;
       }
       html[data-theme="dark"] .site-header-wrap .theme-toggle-btn .icon-moon {
         display: none;
@@ -175,8 +188,13 @@
           font-size: 0.86rem;
         }
         .site-header-wrap .theme-toggle-btn {
-          width: 38px;
           height: 38px;
+          padding: 0 10px;
+          gap: 5px;
+          font-size: 0.8rem;
+        }
+        .site-header-wrap .top-right-nav {
+          gap: 6px;
         }
       }
     </style>
@@ -187,21 +205,6 @@
           <a href="index.html" class="header-brand">ANG HELPER</a>
 
           <div class="top-right-nav" id="topRightNav">
-            <button
-              type="button"
-              class="theme-toggle-btn"
-              id="themeToggleBtn"
-              aria-label="다크 모드 전환"
-              title="다크 모드 전환"
-            >
-              <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-              </svg>
-              <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="4" />
-                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-              </svg>
-            </button>
             <button
               type="button"
               class="menu-toggle-btn"
@@ -217,6 +220,23 @@
                 <rect x="9.5" y="9.5" width="4" height="4" rx="1" />
               </svg>
               <span>메뉴</span>
+            </button>
+            <button
+              type="button"
+              class="theme-toggle-btn"
+              id="themeToggleBtn"
+              aria-label="다크 모드 전환"
+              title="다크 모드 전환"
+            >
+              <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+              </svg>
+              <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
+              <span class="label-dark">다크모드</span>
+              <span class="label-light">라이트모드</span>
             </button>
 
             <div class="menu-popup" id="menuPopup" role="menu">
