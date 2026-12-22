@@ -177,6 +177,15 @@ function isInPollWindow(minutes) {
   return minutes >= POLL_START_MIN || minutes < POLL_END_MIN;
 }
 
+// 지금 조회 시간대가 시작된 시각(epoch ms): 19:30 이후면 오늘 19:30, 02:30 이전이면 어제 19:30
+function currentPollWindowStartMs(now = Date.now()) {
+  const kst = new Date(now + 9 * 3600 * 1000);
+  const minutes = kst.getUTCHours() * 60 + kst.getUTCMinutes();
+  const dayStartKst = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate());
+  const startKst = dayStartKst - (minutes < POLL_START_MIN ? 24 * 3600 * 1000 : 0) + POLL_START_MIN * 60 * 1000;
+  return startKst - 9 * 3600 * 1000;
+}
+
 let watchState = {
   expiresAt: 0,
   rows: new Map(), // 우리 편 행 (UFID → row)
@@ -372,7 +381,10 @@ async function refreshWatched(keyParam, searchDate) {
     return { ok: false, error: "daily quota reached", rateLimited: true, mode: "blocked" };
   }
 
-  if (watchState.pages.size > 0) {
+  // 하루 첫 조회: 어제 기억한 페이지는 믿지 않고 전체를 한 번 훑어 오늘 편의 위치를 새로 학습한다
+  const needDailyScan = watchState.lastFullScanAt < currentPollWindowStartMs(now) && (await canFullScan(now));
+
+  if (watchState.pages.size > 0 && !needDailyScan) {
     result = await runPartialRefresh(keyParam, NARROW_RADIUS);
 
     // 편이 안 보이면 목록이 밀린 것이므로, 전체 탐색 전에 범위를 넓혀 먼저 찾아본다

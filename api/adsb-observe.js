@@ -232,7 +232,8 @@ async function runObserve(req, res) {
   const day = serviceDay(now);
   const tInfo = await loadTargetInfo(now);
   const targets = tInfo.set;
-  const trackKey = `adsb:track:${day}`;
+  // 추적 결과는 화면의 기준일(09:00에 바뀜)과 같은 날짜 키를 쓴다 (06~09시에 열어도 어젯밤 결과가 보이게)
+  const trackKey = `adsb:track:${kstDayKey(now - 9 * 3600 * 1000)}`;
   const trackState = (await cacheGet(trackKey)) || { tracks: {}, hexToCs: {} };
   // 편별 조회 구간(이륙 2시간 50분 뒤 ~ 4시간 30분 뒤, 착륙 판정 뒤 10분까지)에 든 편이 하나라도 있을 때만 조회한다
   // 대상 정보가 없으면(저장본 비어 있음) 기존 20:00~04:00 구간을 그대로 쓴다
