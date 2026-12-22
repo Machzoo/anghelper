@@ -11,7 +11,8 @@ export default async function handler(req, res) {
   try {
     if (!redisEnabled()) return res.status(200).json({ ok: false, tracks: [], error: "no-redis" });
     const now = Date.now();
-    const day = kstDayKey(now - 6 * 3600 * 1000);
+    // 09:00에 바뀌는 기준일 (observe가 저장하는 키와 같다)
+    const day = kstDayKey(now - 9 * 3600 * 1000);
     const state = await cacheGet(`adsb:track:${day}`);
     const tracks = Object.entries(state?.tracks || {}).map(([cs, t]) => publicTrack(cs, t, now));
     return res.status(200).json({ ok: true, now, day, tracks });
