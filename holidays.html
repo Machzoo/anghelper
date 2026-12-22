@@ -408,7 +408,9 @@
       function displayName(h) {
         if (h.kind === "temp") return { main: h.name, en: "" };
         const ko = koName(h.name);
-        return ko ? { main: ko, en: h.name } : { main: h.name, en: "" };
+        if (!ko) return { main: h.name, en: "" };
+        const en = /chinese new year/i.test(h.name) ? "Lunar New Year" : h.name;
+        return { main: ko, en };
       }
 
       function render() {
