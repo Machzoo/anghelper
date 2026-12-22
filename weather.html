@@ -169,14 +169,14 @@
     99: "강한 뇌우"
   };
 
-  function formatPHT(dateObj) {
+  function formatKST(dateObj) {
     return new Intl.DateTimeFormat("ko-KR", {
-      timeZone: "Asia/Manila",
+      timeZone: "Asia/Seoul",
       month: "2-digit",
       day: "2-digit",
       hour: "2-digit",
       minute: "2-digit"
-    }).format(dateObj) + " (PHT)";
+    }).format(dateObj) + " (KST)";
   }
 
   async function loadWeather() {
@@ -235,7 +235,7 @@
     const latest = features[0];
     const mag = latest.properties?.mag ?? "-";
     const place = latest.properties?.place || "루손 인근";
-    const timeStr = latest.properties?.time ? formatPHT(new Date(latest.properties.time)) : "";
+    const timeStr = latest.properties?.time ? formatKST(new Date(latest.properties.time)) : "";
 
     document.getElementById("quake-main").textContent = `M${mag} · ${features.length}건`;
     document.getElementById("quake-sub").textContent = `${place} (${timeStr})`;
@@ -275,7 +275,7 @@
       badge.classList.add("warn");
     }
 
-    document.getElementById("status-updated-at").textContent = `업데이트: ${formatPHT(new Date())}`;
+    document.getElementById("status-updated-at").textContent = `업데이트: ${formatKST(new Date())}`;
   }
 
   document.getElementById("refresh-status-btn").addEventListener("click", refreshAll);

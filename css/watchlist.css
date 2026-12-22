@@ -577,3 +577,242 @@ tr.map-detail-row td {
   color: #64748b;
   font-size: 0.95rem;
 }
+
+/* ─── 운항 시간표 달력 ─────────────────────────────────────────── */
+section.schedule-panel {
+  margin-bottom: 16px;
+}
+
+section.schedule-panel[hidden] {
+  display: none;
+}
+
+.sch-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.sch-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+
+.sch-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sch-nav-btn {
+  min-width: 36px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 9px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sch-nav-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+
+.sch-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sch-range {
+  min-width: 118px;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+table.sch-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.84rem;
+}
+
+table.sch-table th,
+table.sch-table td {
+  border: 1px solid var(--border);
+  padding: 8px 4px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+table.sch-table thead th {
+  background: #f1f5f9;
+  font-weight: 800;
+  color: #1e293b;
+  font-size: 0.78rem;
+  line-height: 1.25;
+}
+
+table.sch-table .sch-dow {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+table.sch-table .col-origin {
+  width: 48px;
+}
+
+table.sch-table .col-airline {
+  width: 116px;
+}
+
+table.sch-table .col-time {
+  width: 54px;
+}
+
+table.sch-table tbody tr.sch-group-start td {
+  border-top: 2px solid var(--group-divider);
+}
+
+table.sch-table .sch-origin {
+  font-weight: 800;
+  background: #f8fafc;
+}
+
+table.sch-table .sch-airline {
+  text-align: left;
+  padding-left: 8px;
+}
+
+.sch-airline-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.sch-logo {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.sch-time {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sch-dot {
+  color: #1d4ed8;
+  line-height: 1;
+  display: inline-flex;
+}
+
+.sch-plane {
+  width: 22px;
+  height: 22px;
+  transform: rotate(45deg);
+}
+
+.sch-plane-legend {
+  width: 16px;
+  height: 16px;
+  vertical-align: -3px;
+  color: #1d4ed8;
+}
+
+table.sch-table .is-today {
+  background: #eff6ff;
+}
+
+table.sch-table thead th.is-today {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+table.sch-table .is-past {
+  opacity: 0.45;
+}
+
+.sch-legend {
+  margin: 10px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+@media (max-width: 600px) {
+  section.schedule-panel {
+    padding: 16px 8px;
+  }
+
+  .sch-top {
+    padding: 0 4px;
+  }
+
+  table.sch-table {
+    font-size: 0.74rem;
+  }
+
+  table.sch-table th,
+  table.sch-table td {
+    padding: 7px 1px;
+  }
+
+  table.sch-table .col-origin {
+    width: 32px;
+  }
+
+  table.sch-table .col-airline {
+    width: 74px;
+  }
+
+  table.sch-table .col-time {
+    width: 38px;
+  }
+
+  table.sch-table .sch-airline {
+    padding-left: 3px;
+  }
+
+  .sch-airline-wrap {
+    gap: 3px;
+  }
+
+  .sch-logo {
+    width: 12px;
+    height: 12px;
+  }
+
+  .sch-airline-name {
+    font-size: 0.66rem;
+    letter-spacing: -0.04em;
+  }
+
+  table.sch-table thead th {
+    font-size: 0.6rem;
+    letter-spacing: -0.05em;
+  }
+
+  table.sch-table .sch-dow {
+    font-size: 0.64rem;
+  }
+  .sch-plane {
+    width: 19px;
+    height: 19px;
+  }
+  .sch-range {
+    font-size: 0.82rem;
+  }
+}
