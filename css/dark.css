@@ -1,0 +1,472 @@
+/* 다크모드: <html data-theme="dark"> 일 때만 적용 (js/theme.js가 시스템 설정 또는 사용자가 고른 값으로 지정) */
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* 페이지 공통 변수 */
+  --bg: #0b1120;
+  --card: #131c2e;
+  --text: #e5e7eb;
+  --muted: #94a3b8;
+  --primary: #60a5fa;
+  --primary-hover: #93c5fd;
+  --border: #2a3650;
+  --accent-bg: #172554;
+  --group-divider: #94a3b8;
+  --row-hover: #18233a;
+
+  /* 안전 정보 */
+  --row-bg: #1a2438;
+  --danger-bg: #3b1212;
+  --danger-border: #7f1d1d;
+  --danger-text: #fca5a5;
+
+  /* 공휴일 달력 */
+  --cell-bg: #131c2e;
+  --public-bg: #3b1212;
+  --public-border: #7f1d1d;
+  --public-text: #fca5a5;
+  --temp-bg: #172554;
+  --temp-border: #1e3a8a;
+  --temp-text: #93c5fd;
+  --today-bg: #f1f5f9;
+  --today-text: #0f172a;
+  --btn-bg: #1a2438;
+  --btn-border: #3a4a68;
+}
+
+/* 입력 요소 공통 */
+html[data-theme="dark"] input,
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background: #0f172a;
+  color: #e5e7eb;
+  border-color: #3a4a68;
+}
+
+html[data-theme="dark"] ::placeholder {
+  color: #64748b;
+}
+
+/* ─── 공통 헤더 ─────────────────────────────────────────────── */
+html[data-theme="dark"] .site-header-wrap {
+  background: rgba(11, 17, 32, 0.94);
+  border-bottom-color: #26324a;
+}
+
+html[data-theme="dark"] .site-header-wrap .header-brand {
+  background: #131c2e;
+  border-color: #94a3b8;
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .site-header-wrap .header-brand:hover {
+  background: #1a2438;
+  border-color: #e2e8f0;
+}
+
+html[data-theme="dark"] .site-header-wrap .menu-toggle-btn,
+html[data-theme="dark"] .site-header-wrap .theme-toggle-btn {
+  background: #131c2e;
+  border-color: #94a3b8;
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .site-header-wrap .menu-toggle-btn:hover,
+html[data-theme="dark"] .site-header-wrap .menu-toggle-btn[aria-expanded="true"],
+html[data-theme="dark"] .site-header-wrap .theme-toggle-btn:hover {
+  background: #1a2438;
+  border-color: #e2e8f0;
+}
+
+html[data-theme="dark"] .site-header-wrap .menu-popup {
+  background: #131c2e;
+  border-color: #2a3650;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme="dark"] .site-header-wrap .menu-popup-header {
+  color: #94a3b8;
+  border-bottom-color: #26324a;
+}
+
+html[data-theme="dark"] .site-header-wrap .menu-popup a {
+  color: #e5e7eb;
+}
+
+html[data-theme="dark"] .site-header-wrap .menu-popup a:hover {
+  background: #1a2438;
+}
+
+html[data-theme="dark"] .site-header-wrap .menu-popup a.active {
+  background: #172554;
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .site-header-wrap .menu-popup-sub {
+  color: #94a3b8;
+}
+
+/* ─── 메인(index) ───────────────────────────────────────────── */
+html[data-theme="dark"] section.status-panel,
+html[data-theme="dark"] section.main-panel {
+  border-color: #26324a;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .status-badge {
+  background: #052e24;
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .status-badge.warn {
+  background: #3b1212;
+  color: #fca5a5;
+}
+
+html[data-theme="dark"] .status-heading,
+html[data-theme="dark"] .status-title,
+html[data-theme="dark"] .status-value,
+html[data-theme="dark"] .panel-header h1,
+html[data-theme="dark"] .menu-card-title,
+html[data-theme="dark"] .block-title,
+html[data-theme="dark"] .result-section-title,
+html[data-theme="dark"] .poster-label,
+html[data-theme="dark"] .place-main {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .status-refresh-btn,
+html[data-theme="dark"] .refresh-btn,
+html[data-theme="dark"] .sch-nav-btn {
+  background: #1a2438;
+  border-color: #3a4a68;
+  color: #e5e7eb;
+}
+
+html[data-theme="dark"] .status-refresh-btn:hover,
+html[data-theme="dark"] .refresh-btn:hover:not(:disabled),
+html[data-theme="dark"] .sch-nav-btn:hover:not(:disabled) {
+  background: #222f4a;
+  border-color: #64748b;
+}
+
+html[data-theme="dark"] .status-box {
+  background: #1a2438;
+  border-color: #2a3650;
+}
+
+html[data-theme="dark"] .status-label {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .status-sub {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .status-sub.status-sub-end {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .status-sub a {
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .status-bottom,
+html[data-theme="dark"] .status-footer {
+  border-top-color: #26324a;
+}
+
+html[data-theme="dark"] .menu-card {
+  background: #1a2438;
+}
+
+html[data-theme="dark"] .menu-card:hover {
+  border-color: #3a4a68;
+  box-shadow: none;
+}
+
+/* 날씨(weather) */
+html[data-theme="dark"] .status-card {
+  background: #131c2e;
+  border-color: #26324a;
+  box-shadow: none;
+}
+
+/* ─── 버스 ──────────────────────────────────────────────────── */
+html[data-theme="dark"] .poster-card {
+  background: #1a2438;
+}
+
+html[data-theme="dark"] .external-links a {
+  color: #93c5fd;
+  background: #172554;
+  border-color: #1e3a8a;
+}
+
+html[data-theme="dark"] .external-links a:hover {
+  background: #1e3a8a;
+}
+
+html[data-theme="dark"] .img-modal-box {
+  background: #131c2e;
+}
+
+html[data-theme="dark"] .img-modal-close {
+  background: #e5e7eb;
+  color: #0f172a;
+}
+
+/* ─── 환율 계산기 ───────────────────────────────────────────── */
+html[data-theme="dark"] .mode-toggle {
+  background: #1a2438;
+}
+
+html[data-theme="dark"] .mode-toggle button {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .mode-toggle button.active {
+  background: #2a3650;
+  color: #f1f5f9;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .budget-grid {
+  background: #1a2438;
+  border-color: #2a3650;
+}
+
+html[data-theme="dark"] .field label {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .input-with-unit {
+  background: #0f172a;
+  border-color: #3a4a68;
+}
+
+html[data-theme="dark"] .input-with-unit input {
+  background: transparent;
+}
+
+html[data-theme="dark"] .korean-unit-tag {
+  border-left-color: #2a3650;
+}
+
+html[data-theme="dark"] .result-box {
+  background: #1a2438;
+}
+
+html[data-theme="dark"] .result-box.disabled-box {
+  background: #161e30;
+}
+
+html[data-theme="dark"] .result-box.disabled-box .value {
+  color: #f87171;
+}
+
+html[data-theme="dark"] .banner {
+  background: #172554;
+  border-color: #1e3a8a;
+  color: #bfdbfe;
+}
+
+/* ─── 지도·제휴 ─────────────────────────────────────────────── */
+html[data-theme="dark"] .filter-btn:not(.active) {
+  background: #1a2438;
+  border-color: #3a4a68;
+  color: #e5e7eb;
+}
+
+html[data-theme="dark"] .info-table-wrap {
+  background: #1a2438;
+}
+
+html[data-theme="dark"] .info-table th {
+  background: #1f2b42;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .info-table td {
+  background: #131c2e;
+}
+
+html[data-theme="dark"] .info-link {
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .info-link:hover {
+  color: #bfdbfe;
+}
+
+html[data-theme="dark"] .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.92) contrast(0.9);
+}
+
+html[data-theme="dark"] .leaflet-container {
+  background: #1b1f27;
+}
+
+html[data-theme="dark"] .leaflet-popup-content-wrapper,
+html[data-theme="dark"] .leaflet-popup-tip {
+  background: #131c2e;
+  color: #e5e7eb;
+}
+
+html[data-theme="dark"] .leaflet-bar a,
+html[data-theme="dark"] .leaflet-bar a:hover {
+  background: #131c2e;
+  color: #e5e7eb;
+  border-bottom-color: #3a4a68;
+}
+
+html[data-theme="dark"] .leaflet-control-attribution {
+  background: rgba(19, 28, 46, 0.8);
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .leaflet-control-attribution a {
+  color: #93c5fd;
+}
+
+/* ─── 비행 조회 ─────────────────────────────────────────────── */
+html[data-theme="dark"] section.panel {
+  border-color: #26324a;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .table-wrap {
+  background: #131c2e;
+}
+
+html[data-theme="dark"] table.flight-table thead th,
+html[data-theme="dark"] table.sch-table thead th {
+  background: #1f2b42;
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .flight-code {
+  background: #172554;
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .takeoff-time {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .flight-time.time-current,
+html[data-theme="dark"] .takeoff-time .time-est {
+  color: #fbbf24;
+}
+
+html[data-theme="dark"] .takeoff-time .time-actual {
+  color: #4ade80;
+}
+
+html[data-theme="dark"] .takeoff-time .time-early {
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .time-tag.tag-sched {
+  background: #1f2b42;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .time-tag.tag-delay {
+  background: #422006;
+  color: #fbbf24;
+}
+
+html[data-theme="dark"] .time-tag.tag-early {
+  background: #172554;
+  color: #93c5fd;
+}
+
+html[data-theme="dark"] .time-tag.tag-actual {
+  background: #052e16;
+  color: #4ade80;
+}
+
+html[data-theme="dark"] .airline-banner {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .airline-emblem {
+  background: #ffffff;
+  border-color: #3a4a68;
+}
+
+html[data-theme="dark"] .status-before {
+  background: #1f2b42;
+  color: #cbd5e1;
+  border-color: #3a4a68;
+}
+
+html[data-theme="dark"] .status-landed {
+  background: #422006;
+  color: #fbbf24;
+  border-color: #854d0e;
+}
+
+html[data-theme="dark"] .landed-time {
+  color: #fbbf24;
+}
+
+html[data-theme="dark"] .info-box {
+  background: #0f1b33;
+  border-color: #1e3a8a;
+}
+
+html[data-theme="dark"] #map {
+  border-color: #3a4a68;
+}
+
+html[data-theme="dark"] .flight-notice {
+  background: #2a1e08;
+  border-color: #854d0e;
+  color: #fcd34d;
+}
+
+html[data-theme="dark"] tr.map-detail-row td {
+  background: #1a2438;
+}
+
+html[data-theme="dark"] .map-route-bar {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .map-track {
+  background: #2a3650;
+}
+
+html[data-theme="dark"] .map-plane {
+  color: #93c5fd;
+  text-shadow: none;
+}
+
+html[data-theme="dark"] .flight-table .empty-row td {
+  color: #94a3b8;
+}
+
+/* 운항 시간표 달력 */
+html[data-theme="dark"] table.sch-table .sch-origin {
+  background: #1a2438;
+}
+
+html[data-theme="dark"] .sch-dot {
+  color: #60a5fa;
+}
+
+html[data-theme="dark"] table.sch-table .is-today {
+  background: #172554;
+}
+
+html[data-theme="dark"] table.sch-table thead th.is-today {
+  background: #1e3a8a;
+  color: #bfdbfe;
+}
+
+html[data-theme="dark"] table.sch-table .is-past {
+  opacity: 0.5;
+}

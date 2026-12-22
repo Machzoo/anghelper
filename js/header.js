@@ -81,6 +81,33 @@
         background: #f1f5f9;
         border-color: #0f172a;
       }
+      .site-header-wrap .theme-toggle-btn {
+        width: 40px;
+        height: 40px;
+        padding: 0;
+        border-radius: 10px;
+        border: 2px solid #475569;
+        background: #ffffff;
+        color: #0f172a;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+      }
+      .site-header-wrap .theme-toggle-btn:hover {
+        background: #f1f5f9;
+        border-color: #0f172a;
+      }
+      .site-header-wrap .theme-toggle-btn .icon-sun {
+        display: none;
+      }
+      html[data-theme="dark"] .site-header-wrap .theme-toggle-btn .icon-sun {
+        display: block;
+      }
+      html[data-theme="dark"] .site-header-wrap .theme-toggle-btn .icon-moon {
+        display: none;
+      }
       .site-header-wrap .menu-popup {
         display: none;
         position: absolute;
@@ -147,6 +174,10 @@
           padding: 0 12px;
           font-size: 0.86rem;
         }
+        .site-header-wrap .theme-toggle-btn {
+          width: 38px;
+          height: 38px;
+        }
       }
     </style>
 
@@ -156,6 +187,21 @@
           <a href="index.html" class="header-brand">ANG HELPER</a>
 
           <div class="top-right-nav" id="topRightNav">
+            <button
+              type="button"
+              class="theme-toggle-btn"
+              id="themeToggleBtn"
+              aria-label="다크 모드 전환"
+              title="다크 모드 전환"
+            >
+              <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+              </svg>
+              <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" />
+                <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+              </svg>
+            </button>
             <button
               type="button"
               class="menu-toggle-btn"
@@ -218,6 +264,13 @@
   container.querySelectorAll(".menu-popup a").forEach((link) => {
     link.classList.toggle("active", link.getAttribute("href") === currentPage);
   });
+
+  const themeToggleBtn = container.querySelector("#themeToggleBtn");
+  if (themeToggleBtn && window.AngTheme) {
+    themeToggleBtn.addEventListener("click", () => {
+      window.AngTheme.toggle();
+    });
+  }
 
   const menuToggleBtn = container.querySelector("#menuToggleBtn");
   const menuPopup = container.querySelector("#menuPopup");
