@@ -91,7 +91,7 @@
     }
     .status-grid {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px;
     }
     .status-box {
@@ -119,6 +119,12 @@
       font-size: 0.78rem;
       color: #4b5563;
       line-height: 1.4;
+    }
+    .status-sub.status-sub-end {
+      align-self: flex-end;
+      margin-top: auto;
+      font-size: 0.7rem;
+      color: var(--muted);
     }
     .status-sub a {
       color: var(--primary);
@@ -219,8 +225,15 @@
         font-size: 1.08rem;
       }
       .status-grid {
-        grid-template-columns: 1fr;
-        gap: 10px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .status-box {
+        padding: 12px 12px;
+        border-radius: 12px;
+      }
+      .status-value {
+        font-size: 0.92rem;
       }
       section.main-panel {
         padding: 20px 16px;
@@ -247,7 +260,7 @@
         <div>
           <span class="status-badge" id="overallStatusBadge">조회 중</span>
           <h2 class="status-heading">현지 상태</h2>
-          <p class="status-desc">앙헬레스 · 클락 기준 기상, 강수, 지진 및 태풍 확인</p>
+          <p class="status-desc">앙헬레스 · 클락 기준 기상, 강수, 대기질, 지진 및 태풍 확인</p>
         </div>
         <button type="button" class="status-refresh-btn" id="refreshStatusBtn">새로고침</button>
       </div>
@@ -266,9 +279,22 @@
         </div>
 
         <div class="status-box">
-          <span class="status-label">최근 지진 (클락 반경 300 km)</span>
+          <span class="status-label">대기질 (US AQI)</span>
+          <span class="status-value" id="statusAirValue">불러오는 중...</span>
+          <span class="status-sub" id="statusAirSub">PM2.5 · PM10 확인 중</span>
+        </div>
+
+        <div class="status-box">
+          <span class="status-label">일출 · 일몰 (현지 시간)</span>
+          <span class="status-value" id="statusSunValue">불러오는 중...</span>
+          <span class="status-sub status-sub-end" id="statusSunSub"></span>
+        </div>
+
+        <div class="status-box">
+          <span class="status-label">최근 지진 (클락 인근)</span>
           <span class="status-value" id="statusQuakeValue">불러오는 중...</span>
-          <span class="status-sub" id="statusQuakeSub">최근 7일 기준 조회 중</span>
+          <span class="status-sub" id="statusQuakeSub">조회 중</span>
+          <span class="status-sub">반경 300 km 기준</span>
         </div>
 
         <div class="status-box">
@@ -369,6 +395,64 @@
         }).format(dateObj) + " (KST)";
       }
 
+      function formatVisibility(meters) {
+        const m = Number(meters);
+        if (!Number.isFinite(m) || m < 0) return "";
+        const km = m / 1000;
+        return km >= 10 ? `${Math.round(km)} km` : `${km.toFixed(1)} km`;
+      }
+
+      function hhmm(isoLocal) {
+        const m = /T(\d{2}):(\d{2})/.exec(String(isoLocal || ""));
+        return m ? { h: Number(m[1]), min: Number(m[2]) } : null;
+      }
+
+      function fmtClock(t, addMinutes) {
+        const total = (((t.h * 60 + t.min + addMinutes) % 1440) + 1440) % 1440;
+        return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+      }
+
+      // Open-Meteo의 일출·일몰은 Asia/Manila 현지 시각(PHT). 한국시간(KST)은 +1시간.
+      function showSunTimes(sunriseIso, sunsetIso) {
+        const rise = hhmm(sunriseIso);
+        const set = hhmm(sunsetIso);
+        if (!rise || !set) throw new Error("Sun time parse failed");
+        document.getElementById("statusSunValue").textContent =
+          `일출 ${fmtClock(rise, 0)} · 일몰 ${fmtClock(set, 0)}`;
+        document.getElementById("statusSunSub").textContent =
+          `KST ${fmtClock(rise, 60)} · ${fmtClock(set, 60)}`;
+      }
+
+      function airCategory(aqi) {
+        if (aqi <= 50) return "좋음";
+        if (aqi <= 100) return "보통";
+        if (aqi <= 150) return "민감군 나쁨";
+        if (aqi <= 200) return "나쁨";
+        if (aqi <= 300) return "매우 나쁨";
+        return "위험";
+      }
+
+      async function fetchAirQuality() {
+        const url =
+          `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${LAT}&longitude=${LNG}` +
+          `&current=us_aqi,pm2_5,pm10&timezone=Asia%2FManila`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("Air quality fetch failed");
+        const data = await res.json();
+        const aqi = Number(data.current?.us_aqi);
+        const pm25 = Number(data.current?.pm2_5);
+        const pm10 = Number(data.current?.pm10);
+        if (!Number.isFinite(aqi)) throw new Error("Air quality empty");
+
+        document.getElementById("statusAirValue").textContent = `${Math.round(aqi)} · ${airCategory(aqi)}`;
+        const pmText = [];
+        if (Number.isFinite(pm25)) pmText.push(`PM2.5 ${Math.round(pm25)}`);
+        if (Number.isFinite(pm10)) pmText.push(`PM10 ${Math.round(pm10)}`);
+        document.getElementById("statusAirSub").textContent =
+          pmText.length ? `${pmText.join(" · ")} µg/m³` : "미세먼지 수치 없음";
+        return { aqi };
+      }
+
       function distanceKm(lat1, lng1, lat2, lng2) {
         const rad = (d) => (d * Math.PI) / 180;
         const dLat = rad(lat2 - lat1);
@@ -389,7 +473,8 @@
       async function fetchWeatherAndRain() {
         const url =
           `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LNG}` +
-          `&current=temperature_2m,precipitation,weather_code&hourly=precipitation_probability&timezone=Asia%2FManila&forecast_days=1`;
+          `&current=temperature_2m,precipitation,weather_code&hourly=precipitation_probability,visibility` +
+          `&daily=sunrise,sunset&timezone=Asia%2FManila&forecast_days=1`;
 
         const res = await fetch(url);
         if (!res.ok) throw new Error("Weather fetch failed");
@@ -413,8 +498,20 @@
         const idx = times.findIndex((t) => t.startsWith(nowHourPrefix));
         const pop = idx >= 0 && probs[idx] != null ? probs[idx] : "-";
 
+        const visArr = data.hourly?.visibility || [];
+        const visM = idx >= 0 ? visArr[idx] : null;
+        const visText = formatVisibility(visM);
+
         document.getElementById("statusWeatherValue").textContent = `${temp} °C · ${desc}`;
-        document.getElementById("statusWeatherSub").textContent = "앙헬레스 · 클락 현재 기상";
+        document.getElementById("statusWeatherSub").textContent =
+          visText ? `앙헬레스 · 클락 현재 기상 · 가시거리 ${visText}` : "앙헬레스 · 클락 현재 기상";
+
+        try {
+          showSunTimes(data.daily?.sunrise?.[0], data.daily?.sunset?.[0]);
+        } catch (e) {
+          document.getElementById("statusSunValue").textContent = "조회 실패";
+          document.getElementById("statusSunSub").textContent = "";
+        }
 
         if (precip > 0) {
           document.getElementById("statusRainValue").textContent = `비 내림 (${precip} mm)`;
@@ -441,7 +538,7 @@
 
         if (features.length === 0) {
           document.getElementById("statusQuakeValue").textContent = "지진 없음";
-          document.getElementById("statusQuakeSub").textContent = "최근 7일 · 규모 2.5 이상 기준";
+          document.getElementById("statusQuakeSub").textContent = "규모 2.5 이상 기준";
           return { latestMag: 0 };
         }
 
@@ -580,12 +677,19 @@
         badge.textContent = "조회 중";
         badge.classList.remove("warn");
 
-        const results = await Promise.allSettled([fetchWeatherAndRain(), fetchEarthquake(), fetchTyphoon()]);
+        const results = await Promise.allSettled([fetchWeatherAndRain(), fetchEarthquake(), fetchTyphoon(), fetchAirQuality()]);
         const weatherData = results[0].status === "fulfilled" ? results[0].value : null;
         const quakeData = results[1].status === "fulfilled" ? results[1].value : null;
         const typhoonData = results[2].status === "fulfilled" ? results[2].value : null;
 
+        if (results[3].status !== "fulfilled") {
+          document.getElementById("statusAirValue").textContent = "조회 실패";
+          document.getElementById("statusAirSub").textContent = "잠시 후 다시 시도해 주세요";
+        }
+
         if (!weatherData) {
+          document.getElementById("statusSunValue").textContent = "조회 실패";
+          document.getElementById("statusSunSub").textContent = "";
           document.getElementById("statusWeatherValue").textContent = "조회 실패";
           document.getElementById("statusWeatherSub").textContent = "잠시 후 다시 시도해 주세요";
           document.getElementById("statusRainValue").textContent = "조회 실패";
