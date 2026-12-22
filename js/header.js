@@ -199,6 +199,10 @@
                 <span class="menu-popup-title">제네시스 버스</span>
                 <span class="menu-popup-sub">제네시스 버스 시간표 이미지</span>
               </a>
+              <a href="safety.html" role="menuitem">
+                <span class="menu-popup-title">안전 정보</span>
+                <span class="menu-popup-sub">대사관·긴급 연락처</span>
+              </a>
             </div>
           </div>
         </div>
