@@ -470,3 +470,10 @@ html[data-theme="dark"] table.sch-table thead th.is-today {
 html[data-theme="dark"] table.sch-table .is-past {
   opacity: 0.5;
 }
+
+/* 대기질 단계별 글자색 (메인) */
+html[data-theme="dark"] .status-value.aqi-good { color: #4ade80; }
+html[data-theme="dark"] .status-value.aqi-moderate { color: #facc15; }
+html[data-theme="dark"] .status-value.aqi-sensitive { color: #fb923c; }
+html[data-theme="dark"] .status-value.aqi-bad { color: #f87171; }
+html[data-theme="dark"] .status-value.aqi-severe { color: #c084fc; }
