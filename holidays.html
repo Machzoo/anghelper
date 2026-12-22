@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>공휴일 달력 | Ang Helper</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --primary: #2563eb;
+      --border: #e5e7eb;
+      --cell-bg: #ffffff;
+      --cell-empty: transparent;
+      --public-bg: #fef2f2;
+      --public-border: #fecaca;
+      --public-text: #b91c1c;
+      --temp-bg: #eff6ff;
+      --temp-border: #bfdbfe;
+      --temp-text: #1d4ed8;
+      --today-bg: #111827;
+      --today-text: #ffffff;
+      --btn-bg: #ffffff;
+      --btn-border: #cbd5e1;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    #siteHeader {
+      min-height: 57px;
+    }
+    main {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 24px 16px 60px;
+    }
+    section.panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px;
+    }
+    .section-header {
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    .section-header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+    }
+    .section-header p {
+      margin: 6px 0 0;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .month-nav {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 12px;
+    }
+    .month-title {
+      min-width: 130px;
+      text-align: center;
+      font-size: 1.1rem;
+      font-weight: 800;
+    }
+    .nav-btn {
+      min-width: 38px;
+      height: 36px;
+      padding: 0 10px;
+      border-radius: 9px;
+      border: 1.5px solid var(--btn-border);
+      background: var(--btn-bg);
+      color: var(--text);
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .nav-btn:hover:not(:disabled) {
+      border-color: var(--text);
+    }
+    .nav-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+    }
+    .nav-btn.today-btn {
+      font-size: 0.82rem;
+    }
+    .calendar {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      gap: 4px;
+    }
+    .dow {
+      padding: 4px 0;
+      text-align: center;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .cell {
+      position: relative;
+      min-height: 68px;
+      padding: 5px 6px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--cell-bg);
+      font-size: 0.82rem;
+      overflow: hidden;
+    }
+    .cell.empty {
+      background: var(--cell-empty);
+      border-color: transparent;
+    }
+    .cell .num {
+      font-weight: 700;
+    }
+    .cell .name {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      margin-top: 2px;
+      font-size: 0.7rem;
+      line-height: 1.25;
+      font-weight: 600;
+    }
+    .cell.public {
+      background: var(--public-bg);
+      border-color: var(--public-border);
+      color: var(--public-text);
+    }
+    .cell.temp {
+      background: var(--temp-bg);
+      border-color: var(--temp-border);
+      color: var(--temp-text);
+    }
+    .cell.today {
+      box-shadow: 0 0 0 2px var(--text);
+    }
+    .today-tag {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      padding: 2px 5px;
+      border-radius: 4px;
+      background: var(--today-bg);
+      color: var(--today-text);
+      font-size: 0.62rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 10px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+    .legend i {
+      display: inline-block;
+      width: 11px;
+      height: 11px;
+      margin-right: 5px;
+      border-radius: 3px;
+      vertical-align: -1px;
+    }
+    .list-title {
+      margin: 20px 0 6px;
+      font-size: 0.95rem;
+      font-weight: 800;
+    }
+    .holiday-row {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      padding: 9px 0;
+      border-top: 1px solid var(--border);
+      font-size: 0.92rem;
+    }
+    .holiday-row .date {
+      min-width: 96px;
+      flex-shrink: 0;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .holiday-row .nm {
+      flex: 1;
+      min-width: 0;
+    }
+    .holiday-row .en {
+      display: block;
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .tag {
+      margin-left: auto;
+      padding: 2px 8px;
+      border-radius: 7px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .tag.public { background: var(--public-bg); color: var(--public-text); }
+    .tag.temp { background: var(--temp-bg); color: var(--temp-text); }
+    .empty-msg {
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+    .error-msg {
+      margin-bottom: 10px;
+      padding: 9px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--public-border);
+      background: var(--public-bg);
+      color: var(--public-text);
+      font-size: 0.84rem;
+    }
+    .notice {
+      margin-top: 18px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    @media (max-width: 600px) {
+      main {
+        padding: 14px 10px 44px;
+      }
+      section.panel {
+        padding: 16px 10px;
+        border-radius: 12px;
+      }
+      .section-header h1 {
+        font-size: 1.15rem;
+      }
+      .calendar {
+        gap: 3px;
+      }
+      .cell {
+        min-height: 60px;
+        padding: 4px 4px;
+      }
+      .cell .name {
+        font-size: 0.62rem;
+      }
+      .holiday-row .date {
+        min-width: 0;
+        white-space: nowrap;
+      }
+      .today-tag {
+        top: 3px;
+        right: 3px;
+        padding: 1px 3px;
+        font-size: 0.55rem;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="siteHeader"></div>
+  <script src="js/header.js"></script>
+
+  <main>
+    <section class="panel">
+      <div class="section-header">
+        <h1>필리핀 공휴일 달력</h1>
+        <p>공휴일에는 은행·관공서가 쉬고 교통과 숙소가 붐빌 수 있습니다.</p>
+      </div>
+
+      <div id="errorBox"></div>
+
+      <div class="month-nav">
+        <button type="button" class="nav-btn" id="prevBtn" aria-label="이전 달">&lt;</button>
+        <span class="month-title" id="monthTitle" aria-live="polite"></span>
+        <button type="button" class="nav-btn" id="nextBtn" aria-label="다음 달">&gt;</button>
+        <button type="button" class="nav-btn today-btn" id="todayBtn">오늘</button>
+      </div>
+
+      <div class="calendar" id="calendar"></div>
+
+      <div class="legend">
+        <span><i style="background: var(--public-bg); border: 1px solid var(--public-border);"></i>공휴일</span>
+        <span><i style="background: var(--temp-bg); border: 1px solid var(--temp-border);"></i>임시 공휴일</span>
+      </div>
+
+      <div class="list-title" id="listTitle"></div>
+      <div id="holidayList"></div>
+
+      <p class="notice">공휴일 기준일은 필리핀 현지 날짜입니다. 정부 발표에 따라 임시 공휴일이 추가될 수 있습니다.</p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const TZ = "Asia/Manila";
+      const TEMP_URL = "data/temp-holidays.json";
+      const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+
+      const KO_NAMES = [
+        ["chinese new year", "중국 설"],
+        ["lunar new year", "중국 설"],
+        ["new year", "새해 첫날"],
+        ["maundy thursday", "성목요일"],
+        ["holy thursday", "성목요일"],
+        ["good friday", "성금요일"],
+        ["black saturday", "성토요일"],
+        ["easter", "부활절"],
+        ["day of valor", "용맹의 날"],
+        ["araw ng kagitingan", "용맹의 날"],
+        ["labour day", "근로자의 날"],
+        ["labor day", "근로자의 날"],
+        ["independence day", "독립기념일"],
+        ["ninoy aquino", "니노이 아키노의 날"],
+        ["national heroes", "국가 영웅의 날"],
+        ["all saints", "만성절"],
+        ["all souls", "위령의 날"],
+        ["bonifacio", "보니파시오의 날"],
+        ["immaculate conception", "성모 무염시태 기념일"],
+        ["christmas eve", "크리스마스 이브"],
+        ["christmas", "크리스마스"],
+        ["rizal", "리살의 날"],
+        ["last day of the year", "연말"],
+        ["edsa", "에드사 피플파워 기념일"],
+        ["eid", "이슬람 축제"],
+        ["ramadan", "라마단"]
+      ];
+
+      function koName(name) {
+        const lower = String(name || "").toLowerCase();
+        for (const [key, ko] of KO_NAMES) {
+          if (lower.includes(key)) return ko;
+        }
+        return null;
+      }
+
+      function manilaToday() {
+        const parts = new Intl.DateTimeFormat("sv-SE", {
+          timeZone: TZ,
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit"
+        }).format(new Date()).split("-").map(Number);
+        return { y: parts[0], m: parts[1], d: parts[2] };
+      }
+
+      const today = manilaToday();
+      const YEAR_FROM = today.y;
+      const YEAR_TO = Math.max(2027, today.y + 1);
+      const MIN_INDEX = YEAR_FROM * 12;
+      const MAX_INDEX = YEAR_TO * 12 + 11;
+
+      let viewIndex = today.y * 12 + (today.m - 1);
+      const holidays = new Map();
+
+      function pad(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function addHoliday(date, name, kind) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+        const list = holidays.get(date) || [];
+        const exists = list.some((h) => h.name === name && h.kind === kind);
+        if (!exists) list.push({ name: name, kind: kind });
+        holidays.set(date, list);
+      }
+
+      async function loadPublic(year) {
+        const res = await fetch("https://date.nager.at/api/v3/PublicHolidays/" + year + "/PH");
+        if (!res.ok) throw new Error("holiday fetch failed " + year);
+        const rows = await res.json();
+        rows.forEach((row) => {
+          addHoliday(row.date, row.name || row.localName || "", "public");
+        });
+      }
+
+      async function loadTemp() {
+        const res = await fetch(TEMP_URL, { cache: "no-cache" });
+        if (!res.ok) throw new Error("temp holidays fetch failed");
+        const data = await res.json();
+        (data.holidays || []).forEach((h) => addHoliday(h.date, h.name || "임시 공휴일", "temp"));
+      }
+
+      function dominantKind(list) {
+        return list.some((h) => h.kind === "temp") ? "temp" : "public";
+      }
+
+      function displayName(h) {
+        if (h.kind === "temp") return { main: h.name, en: "" };
+        const ko = koName(h.name);
+        return ko ? { main: ko, en: h.name } : { main: h.name, en: "" };
+      }
+
+      function render() {
+        const year = Math.floor(viewIndex / 12);
+        const month = (viewIndex % 12) + 1;
+        document.getElementById("monthTitle").textContent = year + "년 " + month + "월";
+        document.getElementById("prevBtn").disabled = viewIndex <= MIN_INDEX;
+        document.getElementById("nextBtn").disabled = viewIndex >= MAX_INDEX;
+
+        const cal = document.getElementById("calendar");
+        cal.textContent = "";
+        DOW.forEach((w) => {
+          const el = document.createElement("div");
+          el.className = "dow";
+          el.textContent = w;
+          cal.appendChild(el);
+        });
+
+        const firstDow = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
+        const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
+        for (let i = 0; i < firstDow; i++) {
+          const el = document.createElement("div");
+          el.className = "cell empty";
+          cal.appendChild(el);
+        }
+
+        const monthRows = [];
+        for (let d = 1; d <= days; d++) {
+          const key = year + "-" + pad(month) + "-" + pad(d);
+          const list = holidays.get(key) || [];
+          const cell = document.createElement("div");
+          let cls = "cell";
+          if (list.length) cls += " " + dominantKind(list);
+          const isToday = year === today.y && month === today.m && d === today.d;
+          if (isToday) cls += " today";
+          cell.className = cls;
+
+          const num = document.createElement("span");
+          num.className = "num";
+          num.textContent = String(d);
+          cell.appendChild(num);
+
+          if (isToday) {
+            const tag = document.createElement("span");
+            tag.className = "today-tag";
+            tag.textContent = "오늘";
+            cell.appendChild(tag);
+          }
+
+          if (list.length) {
+            const nm = document.createElement("span");
+            nm.className = "name";
+            nm.textContent = list.map((h) => displayName(h).main).join(", ");
+            cell.appendChild(nm);
+            list.forEach((h) => monthRows.push({ d: d, h: h }));
+          }
+          cal.appendChild(cell);
+        }
+
+        document.getElementById("listTitle").textContent = month + "월 공휴일";
+        const box = document.getElementById("holidayList");
+        box.textContent = "";
+        if (!monthRows.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty-msg";
+          empty.textContent = "이 달에는 공휴일이 없습니다.";
+          box.appendChild(empty);
+        } else {
+          monthRows.forEach((r) => {
+            const row = document.createElement("div");
+            row.className = "holiday-row";
+
+            const date = document.createElement("span");
+            date.className = "date";
+            const dow = DOW[new Date(Date.UTC(year, month - 1, r.d)).getUTCDay()];
+            date.textContent = month + "월 " + r.d + "일 (" + dow + ")";
+            row.appendChild(date);
+
+            const nameWrap = document.createElement("span");
+            nameWrap.className = "nm";
+            const nm = displayName(r.h);
+            nameWrap.textContent = nm.main;
+            if (nm.en) {
+              const en = document.createElement("span");
+              en.className = "en";
+              en.textContent = nm.en;
+              nameWrap.appendChild(en);
+            }
+            row.appendChild(nameWrap);
+
+            const tag = document.createElement("span");
+            tag.className = "tag " + r.h.kind;
+            tag.textContent = r.h.kind === "temp" ? "임시" : "공휴일";
+            row.appendChild(tag);
+            box.appendChild(row);
+          });
+        }
+      }
+
+      document.getElementById("prevBtn").addEventListener("click", () => {
+        if (viewIndex > MIN_INDEX) { viewIndex--; render(); }
+      });
+      document.getElementById("nextBtn").addEventListener("click", () => {
+        if (viewIndex < MAX_INDEX) { viewIndex++; render(); }
+      });
+      document.getElementById("todayBtn").addEventListener("click", () => {
+        viewIndex = today.y * 12 + (today.m - 1);
+        render();
+      });
+
+      render();
+
+      const jobs = [];
+      for (let y = YEAR_FROM; y <= YEAR_TO; y++) jobs.push(loadPublic(y));
+      jobs.push(loadTemp());
+      Promise.allSettled(jobs).then((results) => {
+        const publicFailed = results.slice(0, -1).some((r) => r.status === "rejected");
+        if (publicFailed) {
+          const box = document.getElementById("errorBox");
+          const msg = document.createElement("div");
+          msg.className = "error-msg";
+          msg.textContent = "일부 공휴일 정보를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.";
+          box.appendChild(msg);
+        }
+        render();
+      });
+    })();
+  </script>
+</body>
+</html>

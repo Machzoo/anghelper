@@ -191,6 +191,10 @@
                 <span class="menu-popup-title">비행 조회</span>
                 <span class="menu-popup-sub">클락행 비행 상태 조회</span>
               </a>
+              <a href="holidays.html" role="menuitem">
+                <span class="menu-popup-title">공휴일 달력</span>
+                <span class="menu-popup-sub">필리핀 공휴일 월별 달력</span>
+              </a>
               <a href="partners.html" role="menuitem">
                 <span class="menu-popup-title">앙필 제휴</span>
                 <span class="menu-popup-sub">앙필 제휴 업체 위치 및 혜택 안내</span>
