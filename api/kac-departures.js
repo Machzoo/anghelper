@@ -1,4 +1,5 @@
 import { cacheGet, cacheSet, createBudget, isProduction, lockAcquire, lockRelease } from "./_redis.js";
+import { getExpectedToday, getScheduleCalendar } from "./_schedule.js";
 
 function getEffectiveKacDate(requestedDate = "", now = new Date()) {
   const cleaned = String(requestedDate || "").replace(/\D/g, "").trim();
@@ -352,6 +353,31 @@ async function runPartialRefresh(keyParam, radius = NARROW_RADIUS) {
   };
 }
 
+// 운항 시간표에 오늘 있는 편(청주·부산) 가운데 아직 못 찾은 편. 시간표를 못 쓰면 null
+// 예정 시각이 지난 편은 더 찾지 않는다 (못 찾는 편 때문에 하루 종일 재탐색하는 것 방지)
+function scheduledPassed(searchDate, time, now) {
+  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(searchDate);
+  if (!m || !/^\d{4}$/.test(time)) return true;
+  const epoch = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(time.slice(0, 2)), Number(time.slice(2))) - 9 * 3600 * 1000;
+  return now > epoch;
+}
+
+function findMissingExpected(expected, searchDate, now) {
+  if (!expected) return null;
+  const missing = [];
+  for (const e of expected) {
+    if (scheduledPassed(searchDate, e.time, now)) continue;
+    const found = Array.from(watchState.rows.values()).some(
+      (row) =>
+        rowFlightDate(row) === searchDate &&
+        String(row.AIRPORT || "").trim().toUpperCase() === e.origin &&
+        normalizeTime4(row.STD, "") === e.time
+    );
+    if (!found) missing.push(e);
+  }
+  return missing;
+}
+
 async function canFullScan(now) {
   if ((await budget.getField("fullscans")) >= MAX_FULL_SCANS_PER_DAY) return false;
   if (watchState.lastFullScanAt && now - watchState.lastFullScanAt < MIN_FULL_SCAN_GAP_MS) {
@@ -381,6 +407,9 @@ async function refreshWatched(keyParam, searchDate) {
     return { ok: false, error: "daily quota reached", rateLimited: true, mode: "blocked" };
   }
 
+  // 운항 시간표에 있는 오늘 편(청주·부산)을 다 찾았는지 본다. 시간표를 못 쓰면 null (기존 방식)
+  const expected = await getExpectedToday(["CJJ", "PUS"], { allowFetch: false });
+
   // 하루 첫 조회: 어제 기억한 페이지는 믿지 않고 전체를 한 번 훑어 오늘 편의 위치를 새로 학습한다
   const needDailyScan = watchState.lastFullScanAt < currentPollWindowStartMs(now) && (await canFullScan(now));
 
@@ -397,9 +426,13 @@ async function refreshWatched(keyParam, searchDate) {
       result = null;
     }
 
-    // 처음부터 못 찾은 편은 '사라진 편'이 아니라 위 조건에 걸리지 않으므로, 일정 시간마다 전체를 다시 훑어 새 편을 찾는다
-    if (result && result.ok && now - watchState.lastFullScanAt >= PERIODIC_FULL_SCAN_MS && (await canFullScan(now))) {
-      result = null;
+    // 처음부터 못 찾은 편은 '사라진 편'이 아니라 위 조건에 걸리지 않으므로 전체를 다시 훑어 찾는다.
+    // 시간표를 쓸 수 있으면 시간표의 오늘 편을 다 찾을 때까지만 재탐색하고(하루 상한·최소 간격은 그대로),
+    // 못 쓰면 기존처럼 일정 시간마다 재탐색한다.
+    if (result && result.ok) {
+      const missing = findMissingExpected(expected, searchDate, now);
+      const periodicDue = missing === null ? now - watchState.lastFullScanAt >= PERIODIC_FULL_SCAN_MS : missing.length > 0;
+      if (periodicDue && (await canFullScan(now))) result = null;
     }
   }
 
@@ -540,6 +573,14 @@ export default async function handler(req, res) {
     );
 
     const inWindow = isInPollWindow(getKstClock().minutes);
+    if (inWindow) {
+      // 운항 시간표는 하루 한 번만 받아 저장한다 (이미 있으면 저장값만 읽고 공공 API는 호출하지 않는다)
+      try {
+        await getScheduleCalendar({ allowFetch: true });
+      } catch {
+        // 시간표를 못 받아도 기존 방식으로 계속 동작한다
+      }
+    }
     const loaded = await loadWatchedKacItems(keyParam, searchDate, {
       allowFetch: inWindow && isProduction(), // 프리뷰는 공유 상태를 읽기만 한다
       debug: query.debug === "1",
@@ -685,6 +726,12 @@ export default async function handler(req, res) {
             upstreamTotalCount: reportedTotal,
             rawFetched: allRawItems.length,
             filteredBeforeGroup: filtered.length,
+            scheduleExpected: await getExpectedToday(["CJJ", "PUS"], { allowFetch: false }),
+            scheduleMissing: findMissingExpected(
+              await getExpectedToday(["CJJ", "PUS"], { allowFetch: false }),
+              searchDate,
+              Date.now()
+            ),
           }
         : {}),
     });
