@@ -237,7 +237,22 @@
       color: var(--muted);
     }
 
+    .cell .name-en {
+      display: block;
+      margin-top: 1px;
+      font-size: 0.58rem;
+      font-weight: 500;
+      line-height: 1.2;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
     @media (max-width: 600px) {
+      .cell .name-en {
+        display: none;
+      }
       main {
         padding: 14px 10px 44px;
       }
@@ -309,6 +324,7 @@
     (function () {
       const TZ = "Asia/Manila";
       const TEMP_URL = "data/temp-holidays.json";
+      const MANUAL_URL = "data/ph-holidays-manual.json";
       const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 
       const KO_NAMES = [
@@ -377,11 +393,20 @@
         return String(n).padStart(2, "0");
       }
 
-      function addHoliday(date, name, kind) {
+      // 같은 날짜의 같은 공휴일(한글 이름 기준)은 한 번만 보여준다. 포고령 수동 목록(ko/en)이 우선한다.
+      function holidayKey(h) {
+        return h.ko || koName(h.name) || String(h.name).toLowerCase();
+      }
+
+      function addHoliday(date, name, kind, meta) {
         if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
         const list = holidays.get(date) || [];
-        const exists = list.some((h) => h.name === name && h.kind === kind);
-        if (!exists) list.push({ name: name, kind: kind });
+        const item = { name: name, kind: kind };
+        if (meta) { item.ko = meta.ko; item.en = meta.en; }
+        const key = holidayKey(item);
+        const at = list.findIndex((h) => h.kind === kind && holidayKey(h) === key);
+        if (at === -1) list.push(item);
+        else if (meta) list[at] = item;
         holidays.set(date, list);
       }
 
@@ -390,6 +415,8 @@
         if (!res.ok) throw new Error("holiday fetch failed " + year);
         const rows = await res.json();
         rows.forEach((row) => {
+          // EDSA 기념일은 '특별 근무일'이라 쉬는 날이 아니므로 공휴일로 표시하지 않는다
+          if (/edsa/i.test(row.name || "")) return;
           addHoliday(row.date, row.name || row.localName || "", "public");
         });
       }
@@ -401,12 +428,22 @@
         (data.holidays || []).forEach((h) => addHoliday(h.date, h.name || "임시 공휴일", "temp"));
       }
 
+      async function loadManual() {
+        const res = await fetch(MANUAL_URL, { cache: "no-cache" });
+        if (!res.ok) throw new Error("manual holidays fetch failed");
+        const data = await res.json();
+        (data.holidays || []).forEach((h) => {
+          if (h && h.ko) addHoliday(h.date, h.en || h.ko, "public", { ko: h.ko, en: h.en || "" });
+        });
+      }
+
       function dominantKind(list) {
         return list.some((h) => h.kind === "temp") ? "temp" : "public";
       }
 
       function displayName(h) {
         if (h.kind === "temp") return { main: h.name, en: "" };
+        if (h.ko) return { main: h.ko, en: h.en || "" };
         const ko = koName(h.name);
         if (!ko) return { main: h.name, en: "" };
         const en = /chinese new year/i.test(h.name) ? "Lunar New Year" : h.name;
@@ -461,10 +498,19 @@
           }
 
           if (list.length) {
-            const nm = document.createElement("span");
-            nm.className = "name";
-            nm.textContent = list.map((h) => displayName(h).main).join(", ");
-            cell.appendChild(nm);
+            list.forEach((h) => {
+              const dn = displayName(h);
+              const nm = document.createElement("span");
+              nm.className = "name";
+              nm.textContent = dn.main;
+              cell.appendChild(nm);
+              if (dn.en) {
+                const en = document.createElement("span");
+                en.className = "name-en";
+                en.textContent = dn.en;
+                cell.appendChild(en);
+              }
+            });
             list.forEach((h) => monthRows.push({ d: d, h: h }));
           }
           cal.appendChild(cell);
@@ -525,9 +571,10 @@
 
       const jobs = [];
       for (let y = YEAR_FROM; y <= YEAR_TO; y++) jobs.push(loadPublic(y));
+      jobs.push(loadManual());
       jobs.push(loadTemp());
       Promise.allSettled(jobs).then((results) => {
-        const publicFailed = results.slice(0, -1).some((r) => r.status === "rejected");
+        const publicFailed = results.slice(0, YEAR_TO - YEAR_FROM + 1).some((r) => r.status === "rejected");
         if (publicFailed) {
           const box = document.getElementById("errorBox");
           const msg = document.createElement("div");
