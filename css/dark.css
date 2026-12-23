@@ -478,3 +478,9 @@ html[data-theme="dark"] .status-value.aqi-moderate { color: #facc15; }
 html[data-theme="dark"] .status-value.aqi-sensitive { color: #fb923c; }
 html[data-theme="dark"] .status-value.aqi-bad { color: #f87171; }
 html[data-theme="dark"] .status-value.aqi-severe { color: #c084fc; }
+
+/* 편명 말풍선 */
+html[data-theme="dark"] .sch-tip {
+  background: #e5e7eb;
+  color: #0f172a;
+}

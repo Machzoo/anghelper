@@ -123,7 +123,12 @@ function render(data, weekIdx) {
         else if (idx < data.todayIndex) td.className = "is-past";
         if (row.cells[idx] === "1") {
           const dot = el("span", "sch-dot");
-          dot.setAttribute("aria-label", "운항");
+          const flightText = Array.isArray(row.cellFlights) ? row.cellFlights[idx] : "";
+          dot.setAttribute("aria-label", flightText ? `운항 ${flightText}` : "운항");
+          if (flightText) {
+            dot.dataset.flights = flightText;
+            dot.tabIndex = 0;
+          }
           dot.appendChild(planeIcon("sch-plane"));
           td.appendChild(dot);
         }
@@ -140,8 +145,72 @@ function render(data, weekIdx) {
   document.getElementById("schNext").disabled = weekIdx >= Math.floor(data.days.length / 7) - 1;
 }
 
+// 편명 말풍선: 하나만 만들어 두고 비행기 아이콘 위에 띄운다 (PC는 마우스 오버, 모바일은 터치)
+let tipEl = null;
+let tipOwner = null;
+
+function hideTip() {
+  if (tipEl) tipEl.hidden = true;
+  tipOwner = null;
+}
+
+function showTip(dot) {
+  const text = dot && dot.dataset ? dot.dataset.flights : "";
+  if (!text) return;
+  if (!tipEl) {
+    tipEl = el("div", "sch-tip");
+    tipEl.setAttribute("role", "tooltip");
+    document.body.appendChild(tipEl);
+  }
+  tipEl.textContent = text;
+  tipEl.hidden = false;
+  tipOwner = dot;
+  const r = dot.getBoundingClientRect();
+  const w = tipEl.offsetWidth;
+  const h = tipEl.offsetHeight;
+  let left = r.left + r.width / 2 - w / 2;
+  left = Math.max(6, Math.min(left, document.documentElement.clientWidth - w - 6));
+  let top = r.top - h - 8;
+  if (top < 6) top = r.bottom + 8;
+  tipEl.style.left = `${left}px`;
+  tipEl.style.top = `${top}px`;
+}
+
+function setupTips() {
+  const table = document.getElementById("schTable");
+  if (!table) return;
+  const hoverable = window.matchMedia && window.matchMedia("(hover: hover)").matches;
+  if (hoverable) {
+    table.addEventListener("mouseover", (e) => {
+      const dot = e.target.closest && e.target.closest(".sch-dot");
+      if (dot && table.contains(dot)) showTip(dot);
+    });
+    table.addEventListener("mouseout", (e) => {
+      const dot = e.target.closest && e.target.closest(".sch-dot");
+      if (dot) hideTip();
+    });
+  }
+  table.addEventListener("click", (e) => {
+    const dot = e.target.closest && e.target.closest(".sch-dot");
+    if (!dot || !dot.dataset.flights) return;
+    if (tipOwner === dot && tipEl && !tipEl.hidden) hideTip();
+    else showTip(dot);
+    e.stopPropagation();
+  });
+  table.addEventListener("focusin", (e) => {
+    const dot = e.target.closest && e.target.closest(".sch-dot");
+    // 키보드로 이동했을 때만 연다 (터치·클릭은 click 핸들러가 처리한다)
+    if (dot && dot.matches(":focus-visible")) showTip(dot);
+  });
+  table.addEventListener("focusout", hideTip);
+  document.addEventListener("click", hideTip);
+  window.addEventListener("scroll", hideTip, true);
+  window.addEventListener("resize", hideTip);
+}
+
 async function init() {
   if (!panel) return;
+  setupTips();
   try {
     const res = await fetch("/api/flight-schedule");
     if (!res.ok) return;
@@ -155,12 +224,14 @@ async function init() {
     document.getElementById("schPrev").addEventListener("click", () => {
       if (weekIdx > 0) {
         weekIdx -= 1;
+        hideTip();
         render(data, weekIdx);
       }
     });
     document.getElementById("schNext").addEventListener("click", () => {
       if (weekIdx < weeks - 1) {
         weekIdx += 1;
+        hideTip();
         render(data, weekIdx);
       }
     });

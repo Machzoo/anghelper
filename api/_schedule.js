@@ -218,6 +218,7 @@ export function buildCalendar(rawRows, todayIso, rules = SCHEDULE_RULES) {
         airline: AIRLINE_NAMES[r.airlineCode] || r.airlineName || r.airlineCode,
         time: r.time,
         cells: new Array(win.days.length).fill(false),
+        cellFlights: win.days.map(() => new Set()),
         flights: new Set(),
       };
       merged.set(key, entry);
@@ -227,6 +228,7 @@ export function buildCalendar(rawRows, todayIso, rules = SCHEDULE_RULES) {
       const dow = new Date(day * DAY_MS).getUTCDay();
       if (r.dow[dow]) {
         entry.cells[i] = true;
+        entry.cellFlights[i].add(r.flight);
         entry.flights.add(r.flight);
       }
     });
@@ -244,6 +246,8 @@ export function buildCalendar(rawRows, todayIso, rules = SCHEDULE_RULES) {
       time: e.time,
       cells: e.cells.map((v) => (v ? "1" : "0")).join(""),
       flights: Array.from(e.flights).sort(),
+      // 칸별 편명 (마우스를 올렸을 때만 보여준다). 운항하지 않는 칸은 빈 문자열
+      cellFlights: e.cellFlights.map((set) => Array.from(set).sort().join(", ")),
     }));
 
   const todayIdx = win.days.indexOf(win.today);
