@@ -172,16 +172,15 @@ function dropCodeshares(rows) {
 function applyRules(rows, rules) {
   const out = rows.map((r) => ({ ...r }));
   for (const rule of rules) {
-    if (rule.type !== "dailyThrough") continue;
+    if (rule.type !== "fillDailyThrough") continue;
     const flight = normalizeFlight(rule.flight);
     const through = isoToDay(rule.through);
     const matched = out.filter((r) => r.origin === rule.origin && r.flight === flight && r.time === rule.time);
+    // through 이전에 시작하는 행이 있으면 그 시작일부터 through까지 매일 운항으로 채운다.
+    // 기존 행은 건드리지 않으므로 through 이후는 API 값 그대로 나온다.
     let minStart = Infinity;
     for (const r of matched) {
-      if (r.start <= through) {
-        minStart = Math.min(minStart, r.start);
-        r.end = Math.min(r.end, through);
-      }
+      if (r.start <= through) minStart = Math.min(minStart, r.start);
     }
     if (minStart !== Infinity && matched.length > 0) {
       out.push({ ...matched[0], start: minStart, end: through, dow: [true, true, true, true, true, true, true] });
@@ -219,6 +218,7 @@ export function buildCalendar(rawRows, todayIso, rules = SCHEDULE_RULES) {
         airline: AIRLINE_NAMES[r.airlineCode] || r.airlineName || r.airlineCode,
         time: r.time,
         cells: new Array(win.days.length).fill(false),
+        cellFlights: win.days.map(() => new Set()),
         flights: new Set(),
       };
       merged.set(key, entry);
@@ -228,6 +228,7 @@ export function buildCalendar(rawRows, todayIso, rules = SCHEDULE_RULES) {
       const dow = new Date(day * DAY_MS).getUTCDay();
       if (r.dow[dow]) {
         entry.cells[i] = true;
+        entry.cellFlights[i].add(r.flight);
         entry.flights.add(r.flight);
       }
     });
@@ -245,6 +246,8 @@ export function buildCalendar(rawRows, todayIso, rules = SCHEDULE_RULES) {
       time: e.time,
       cells: e.cells.map((v) => (v ? "1" : "0")).join(""),
       flights: Array.from(e.flights).sort(),
+      // 칸별 편명 (마우스를 올렸을 때만 보여준다). 운항하지 않는 칸은 빈 문자열
+      cellFlights: e.cellFlights.map((set) => Array.from(set).sort().join(", ")),
     }));
 
   const todayIdx = win.days.indexOf(win.today);
@@ -357,19 +360,23 @@ async function fetchIcnRoute(key) {
 
 // ─── 하루 한 번 조회 + Redis 저장 ───────────────────────────────────────
 
+// 저장하는 것은 API에서 받아 거른 클라크행 행(rows)이다. 달력은 요청 때마다 이 행으로 계산하므로 보정 규칙을 고치면 바로 반영된다.
+// (v1은 완성된 달력을 저장하던 옛 형식이라 읽지 않는다)
+const stateKey = (date) => `sched:v2:${date}`;
+
 let memo = { date: "", at: 0, state: null };
 
 async function readState(date) {
   const fresh = Date.now() - memo.at < 60 * 1000 && memo.date === date;
   if (fresh) return memo.state;
-  const shared = await cacheGet(`sched:v1:${date}`);
+  const shared = await cacheGet(stateKey(date));
   memo = { date, at: Date.now(), state: shared };
   return shared;
 }
 
 async function writeState(date, state) {
   memo = { date, at: Date.now(), state };
-  await cacheSet(`sched:v1:${date}`, state, STATE_TTL_SEC);
+  await cacheSet(stateKey(date), state, STATE_TTL_SEC);
 }
 
 async function refreshState(date, prev) {
@@ -389,10 +396,11 @@ async function refreshState(date, prev) {
   const failed = [cjj, pus, icn].find((r) => !r.ok);
   if (failed) return fail(failed.error || "fetch failed");
 
-  const calendar = buildCalendar([...cjj.rows, ...pus.rows, ...icn.rows], date);
+  const rows = [...cjj.rows, ...pus.rows, ...icn.rows];
+  const calendar = buildCalendar(rows, date);
   if (calendar.todayCount === 0) return fail("no flights today in schedule");
 
-  return { status: "ok", tries, fetchedAt: Date.now(), calendar };
+  return { status: "ok", tries, fetchedAt: Date.now(), rows };
 }
 
 // 오늘의 달력 상태를 돌려준다. 필요하면 하루 한 번 새로 받아 Redis에 저장한다 (운영·프리뷰가 같은 저장값을 공유하므로 호출은 하루 3회 안팎).
@@ -410,7 +418,7 @@ export async function getScheduleCalendar({ allowFetch = true } = {}) {
     const locked = await lockAcquire(LOCK_KEY, 60);
     if (locked) {
       try {
-        const latest = await cacheGet(`sched:v1:${date}`); // 잠금을 잡는 사이 다른 인스턴스가 받았을 수 있다
+        const latest = await cacheGet(stateKey(date)); // 잠금을 잡는 사이 다른 인스턴스가 받았을 수 있다
         const stillNeeded =
           !latest ||
           (latest.status === "fail" &&
@@ -427,12 +435,12 @@ export async function getScheduleCalendar({ allowFetch = true } = {}) {
         await lockRelease(LOCK_KEY);
       }
     } else {
-      state = (await cacheGet(`sched:v1:${date}`)) || state;
+      state = (await cacheGet(stateKey(date))) || state;
     }
   }
 
-  if (state && state.status === "ok" && state.calendar) {
-    return { ok: true, date, fetchedAt: state.fetchedAt, calendar: state.calendar };
+  if (state && state.status === "ok" && Array.isArray(state.rows)) {
+    return { ok: true, date, fetchedAt: state.fetchedAt, calendar: buildCalendar(state.rows, date) };
   }
   return { ok: false, date, error: state?.error || "no schedule data" };
 }

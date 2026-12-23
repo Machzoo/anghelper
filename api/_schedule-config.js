@@ -23,17 +23,17 @@ export const AIRLINE_ORDER = ["7C", "LJ", "KE", "RF", "OZ", "BX", "TW", "ZE", "R
 export const CODESHARE_HIDE_AIRLINES = ["KE"];
 
 // 시간표 보정 규칙. 공공데이터가 옛 행을 새 행으로 덮어써서 지난 운항일이 사라진 경우에 쓴다.
-// dailyThrough: 해당 편(출발지·편명·시각)을 through 날짜까지 매일 운항한 것으로 보고,
-//               through 이전에 시작하는 그 편의 기존 행은 through까지로 자른다. (through 이후는 API 값을 그대로 쓴다)
+// fillDailyThrough: 해당 편(출발지·편명·시각)을 through 날짜까지 매일 운항한 것으로 채운다.
+//                   기존 행은 그대로 두므로 through 다음 날부터는 API 값을 그대로 쓴다.
 // 이 규칙은 2027-01-07 이후에는 화면에 영향이 없으므로 그때 지워도 된다.
 export const SCHEDULE_RULES = [
   {
-    type: "dailyThrough",
+    type: "fillDailyThrough",
     origin: "ICN",
     flight: "7C2107",
     time: "2140",
-    through: "2026-12-24",
-    note: "제주항공 7C2107 21:40은 12/24까지 매일 운항 (12/25부터 20:45 한 편으로 변경)",
+    through: "2026-12-23",
+    note: "제주항공 7C2107 21:40은 12/23까지 매일 운항 (옛 시간표가 API에서 새 행으로 덮어써짐). 12/24부터는 API 값 그대로",
   },
 ];
 
