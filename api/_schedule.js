@@ -172,16 +172,15 @@ function dropCodeshares(rows) {
 function applyRules(rows, rules) {
   const out = rows.map((r) => ({ ...r }));
   for (const rule of rules) {
-    if (rule.type !== "dailyThrough") continue;
+    if (rule.type !== "fillDailyThrough") continue;
     const flight = normalizeFlight(rule.flight);
     const through = isoToDay(rule.through);
     const matched = out.filter((r) => r.origin === rule.origin && r.flight === flight && r.time === rule.time);
+    // through 이전에 시작하는 행이 있으면 그 시작일부터 through까지 매일 운항으로 채운다.
+    // 기존 행은 건드리지 않으므로 through 이후는 API 값 그대로 나온다.
     let minStart = Infinity;
     for (const r of matched) {
-      if (r.start <= through) {
-        minStart = Math.min(minStart, r.start);
-        r.end = Math.min(r.end, through);
-      }
+      if (r.start <= through) minStart = Math.min(minStart, r.start);
     }
     if (minStart !== Infinity && matched.length > 0) {
       out.push({ ...matched[0], start: minStart, end: through, dow: [true, true, true, true, true, true, true] });
