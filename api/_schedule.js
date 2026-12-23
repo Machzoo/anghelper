@@ -356,19 +356,23 @@ async function fetchIcnRoute(key) {
 
 // ─── 하루 한 번 조회 + Redis 저장 ───────────────────────────────────────
 
+// 저장하는 것은 API에서 받아 거른 클라크행 행(rows)이다. 달력은 요청 때마다 이 행으로 계산하므로 보정 규칙을 고치면 바로 반영된다.
+// (v1은 완성된 달력을 저장하던 옛 형식이라 읽지 않는다)
+const stateKey = (date) => `sched:v2:${date}`;
+
 let memo = { date: "", at: 0, state: null };
 
 async function readState(date) {
   const fresh = Date.now() - memo.at < 60 * 1000 && memo.date === date;
   if (fresh) return memo.state;
-  const shared = await cacheGet(`sched:v1:${date}`);
+  const shared = await cacheGet(stateKey(date));
   memo = { date, at: Date.now(), state: shared };
   return shared;
 }
 
 async function writeState(date, state) {
   memo = { date, at: Date.now(), state };
-  await cacheSet(`sched:v1:${date}`, state, STATE_TTL_SEC);
+  await cacheSet(stateKey(date), state, STATE_TTL_SEC);
 }
 
 async function refreshState(date, prev) {
@@ -388,10 +392,11 @@ async function refreshState(date, prev) {
   const failed = [cjj, pus, icn].find((r) => !r.ok);
   if (failed) return fail(failed.error || "fetch failed");
 
-  const calendar = buildCalendar([...cjj.rows, ...pus.rows, ...icn.rows], date);
+  const rows = [...cjj.rows, ...pus.rows, ...icn.rows];
+  const calendar = buildCalendar(rows, date);
   if (calendar.todayCount === 0) return fail("no flights today in schedule");
 
-  return { status: "ok", tries, fetchedAt: Date.now(), calendar };
+  return { status: "ok", tries, fetchedAt: Date.now(), rows };
 }
 
 // 오늘의 달력 상태를 돌려준다. 필요하면 하루 한 번 새로 받아 Redis에 저장한다 (운영·프리뷰가 같은 저장값을 공유하므로 호출은 하루 3회 안팎).
@@ -409,7 +414,7 @@ export async function getScheduleCalendar({ allowFetch = true } = {}) {
     const locked = await lockAcquire(LOCK_KEY, 60);
     if (locked) {
       try {
-        const latest = await cacheGet(`sched:v1:${date}`); // 잠금을 잡는 사이 다른 인스턴스가 받았을 수 있다
+        const latest = await cacheGet(stateKey(date)); // 잠금을 잡는 사이 다른 인스턴스가 받았을 수 있다
         const stillNeeded =
           !latest ||
           (latest.status === "fail" &&
@@ -426,12 +431,12 @@ export async function getScheduleCalendar({ allowFetch = true } = {}) {
         await lockRelease(LOCK_KEY);
       }
     } else {
-      state = (await cacheGet(`sched:v1:${date}`)) || state;
+      state = (await cacheGet(stateKey(date))) || state;
     }
   }
 
-  if (state && state.status === "ok" && state.calendar) {
-    return { ok: true, date, fetchedAt: state.fetchedAt, calendar: state.calendar };
+  if (state && state.status === "ok" && Array.isArray(state.rows)) {
+    return { ok: true, date, fetchedAt: state.fetchedAt, calendar: buildCalendar(state.rows, date) };
   }
   return { ok: false, date, error: state?.error || "no schedule data" };
 }
